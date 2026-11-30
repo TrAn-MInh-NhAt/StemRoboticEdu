@@ -76,8 +76,13 @@ Desktop.ini
 # 6. Temporary Scratch & Diagnostic Files
 test_*.js
 test_*.py
+_temp_*
 temp/
 tmp/
+
+# 7. Other Course Documents / Spreadsheets
+02_STEM_*
+*.xlsx
 
 # 7. Dynamic User Uploads
 public/uploads/*

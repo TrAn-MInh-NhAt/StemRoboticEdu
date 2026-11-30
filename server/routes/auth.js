@@ -7,8 +7,25 @@ const { getPool, sql } = require('../config/db');
 router.post('/register', async (req, res) => {
   const { hoTen, email, matKhau, vaiTro, lop, truongHoc, anhTheHocSinh, autoVerifyCard } = req.body;
 
-  if (!hoTen || !email || !matKhau) {
+  if (!hoTen || !hoTen.trim() || !email || !email.trim() || !matKhau) {
     return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ họ tên, email và mật khẩu' });
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email.trim())) {
+    return res.status(400).json({ success: false, message: 'Địa chỉ email không đúng định dạng' });
+  }
+
+  if (typeof matKhau !== 'string' || matKhau.length < 6) {
+    return res.status(400).json({ success: false, message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
+  }
+
+  // Chặn tự chọn vai trò Admin hoặc Giáo viên khi đăng ký công khai (QLTK.01)
+  if (vaiTro && vaiTro !== 'Học sinh' && vaiTro !== 'Student') {
+    return res.status(403).json({
+      success: false,
+      message: 'Không thể tự đăng ký vai trò Admin hoặc Giáo viên. Chỉ Admin mới có quyền cấp vai trò này.'
+    });
   }
 
   try {
@@ -21,7 +38,7 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Email này đã được đăng ký trong hệ thống' });
     }
 
-    const role = vaiTro || 'Học sinh';
+    const role = 'Học sinh';
     const studentClass = lop || '10/1';
     const schoolName = truongHoc || 'THPT Chuyên STEM';
     const cardImg = anhTheHocSinh || '/images/cards/default_student_card.png';
@@ -279,16 +296,23 @@ router.post('/reset-password', async (req, res) => {
 
 // POST /api/auth/profile - Cập nhật thông tin cá nhân và đồng bộ Session
 router.post('/profile', async (req, res) => {
-  const user = (req.session && req.session.user) 
-    ? req.session.user 
-    : (req.headers['x-user-id'] ? { MaNguoiDung: parseInt(req.headers['x-user-id']) } : null);
+  const user = (req.session && req.session.user)
+    ? req.session.user
+    : (process.env.NODE_ENV !== 'production' && req.headers['x-user-id']
+      ? { MaNguoiDung: parseInt(req.headers['x-user-id'], 10) }
+      : null);
 
   if (!user) {
     return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để thực hiện thao tác này' });
   }
 
-  const { hoTen, soDienThoai, anhDaiDien, matKhauHienTai, matKhauMoi } = req.body;
+  const { hoTen, email, soDienThoai, anhDaiDien, matKhauHienTai, matKhauMoi } = req.body;
   const userId = user.MaNguoiDung;
+
+  // Chặn học sinh tự ý đổi Email đăng nhập qua API (QTHT.02)
+  if (email && user.Email && email.trim().toLowerCase() !== user.Email.trim().toLowerCase()) {
+    return res.status(403).json({ success: false, message: 'Không được phép tự thay đổi Email tài khoản.' });
+  }
 
   if (!hoTen || !hoTen.trim()) {
     return res.status(400).json({ success: false, message: 'Họ tên không được để trống' });

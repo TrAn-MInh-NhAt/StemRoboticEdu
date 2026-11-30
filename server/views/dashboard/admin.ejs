@@ -666,12 +666,11 @@
     }
 
     function syncAdminViewFromHash() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const viewParam = urlParams.get('view');
       const hash = (window.location.hash || '').replace('#', '');
-      if (hash && adminViews[hash]) {
-        switchAdminView(hash);
-      } else {
-        switchAdminView('overview');
-      }
+      const target = (viewParam && adminViews[viewParam]) ? viewParam : ((hash && adminViews[hash]) ? hash : 'overview');
+      switchAdminView(target);
     }
     window.addEventListener('hashchange', syncAdminViewFromHash);
 

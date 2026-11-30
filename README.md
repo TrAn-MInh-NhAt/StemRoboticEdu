@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/FastAPI-Python%203.11-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/SQL%20Server-2019%20%7C%202022-CC292B?style=for-the-badge&logo=microsoft-sql-server&logoColor=white" alt="SQL Server" />
   <img src="https://img.shields.io/badge/IPO%20Modules-27%2F27%20(100%25)-5A52FF?style=for-the-badge" alt="IPO Modules" />
-  <img src="https://img.shields.io/badge/Release-v2.4.0-047857?style=for-the-badge&logo=git&logoColor=white" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v3.0.0-047857?style=for-the-badge&logo=git&logoColor=white" alt="Version" />
 </p>
 
 ---
@@ -23,7 +23,7 @@
   4. **Nguyễn Thị Thanh Thảo** (Phân tích Chức năng, Báo cáo & UI/UX — GitHub: `thanhthao-21`)
   5. **Phạm Kỳ Hải** (Quản lý Chất lượng & QA Lead — GitHub: `kyhaipham95-oss`)
 * **Kho lưu trữ chính thức (GitHub):** [https://github.com/TrAn-MInh-NhAt/StemRoboticEdu](https://github.com/TrAn-MInh-NhAt/StemRoboticEdu)
-* **Phiên bản phát hành hiện hành:** `v2.4.0` (Mốc bảo vệ đồ án: Tháng 11/2026)
+* **Phiên bản phát hành hiện hành:** `v3.0.0` (Hoàn thiện 27/27 mô-đun nghiệp vụ & chuẩn hóa toàn hệ thống — Tháng 11/2026)
 
 ---
 
@@ -405,16 +405,37 @@ Mở trình duyệt web và truy cập địa chỉ cục bộ: `http://localhos
 
 ---
 
-### 7.4. Kiểm Thử Hệ Thống Toàn Diện (End-to-End Test Suite)
-Hệ thống tích hợp bộ kịch bản kiểm thử tự động 37 kịch bản bao quát 27 mô đun IPO và 7 luồng tự động:
-```bash
-npm test
-```
-*Kết quả kiểm thử đạt chuẩn:* **37/37 Tests Passed (100% PASS)** xác nhận tính sẵn sàng vận hành của toàn bộ hệ thống.
+### 7.4. Kiểm Thử Đơn Vị & Tích Hợp Hệ Thống
+- **Unit Test độc lập (`tests/codeSubmissionEvaluator.test.js`):**
+  ```bash
+  npm test
+  # hoặc: node --test tests/codeSubmissionEvaluator.test.js
+  ```
+  *Kết quả:* **10/10 Unit Test Passed (100% PASS)** bao phủ chấm điểm `XLBN.02 - XLBN.03`, biên `8.0`/`7.9`, Time Limit Exceeded, lỗi cú pháp/runtime và 4 trường hợp Validation.
+- **Kiểm thử tích hợp toàn hệ thống (End-to-End Test Suite):**
+  ```bash
+  node server/tests/full_system_test.js
+  ```
 
 ---
 
-## 8. TÀI KHOẢN KIỂM THỬ HỆ THỐNG VÀ DANH MỤC TÀI LIỆU CHUYÊN MÔN
+## 8. LỊCH SỬ PHIÊN BẢN / RELEASE NOTES (`v3.0.0`)
+
+### Phiên bản `v3.0.0` (30/11/2026) — Hoàn thiện 27/27 Mô-đun Nghiệp vụ, Chuẩn hóa CSDL & UX/UI
+* **Hoàn thiện 27/27 mô-đun nghiệp vụ (6 phân hệ & 7 luồng tự động `DF-01` – `DF-07`):**
+  - Bổ sung đầy đủ 3 API thống kê dữ liệu thực tế từ SQL Server cho Phân hệ 5: `GET /api/reports/submission-stats` (`TKDL.01`), `GET /api/reports/error-analytics` (`TKDL.02`), `GET /api/reports/trending-topics` (`XBC.01`) kèm giao diện phân tích trực quan trên bảng điều khiển Giáo viên (`teacher.ejs`).
+  - Hoàn thiện `POST /api/admin/users` cho luồng quản trị tài khoản trên `admin.ejs`, khóa đăng ký tự chọn vai trò `Admin`/`Giáo viên` tại `QLTK.01`, kiểm tra hạn nộp `HanNop` khi nộp bài tại `QLDA.01`, kiểm tra kỳ thi đang mở tại `QTHL.02`, và hỗ trợ `bcrypt.compare` ở form fallback `POST /login`.
+* **Chuẩn hóa tìm kiếm tiếng Việt không dấu (`Vietnamese_CI_AI`):**
+  - Nâng cấp truy vấn `GET /api/materials/lookup` (`TCPP.02`) sử dụng `COLLATE Vietnamese_CI_AI`, giúp tra cứu linh kiện và mẹo sửa lỗi bằng cả từ khóa tiếng Việt có dấu lẫn không dấu đều cho kết quả chính xác.
+* **Bổ sung bảng chống bình chọn trùng lặp `BinhChon` (`TTCD.02`):**
+  - Cập nhật `database_schema.sql` với bảng `BinhChon` (`UNIQUE (MaNoiDung, MaNguoiDung)`) cùng các cột mở rộng của `HocLieu` (`MaDuAn`, `VideoUrl`, `CodeMau`) và ràng buộc `isLoggedIn` trên toàn bộ API tương tác cộng đồng, chặn tuyệt đối bình chọn trùng lặp (`HTTP 409`).
+* **Chuẩn hóa UX/UI & Kiểm thử độc lập 10/10 Unit Test:**
+  - Sửa lỗi điều hướng `?view=...` giữa `/community` ↔ `/teacher` / `/admin`, sửa anchor `#courses` trang chủ, sửa lồng thẻ HTML trong `teacher.ejs`, bổ sung chi tiết từng TestCase sau khi nộp bài.
+  - Đóng gói [tests/codeSubmissionEvaluator.test.js](tests/codeSubmissionEvaluator.test.js) thành tệp Unit Test độc lập hoàn toàn (`10/10 PASS`) và đồng bộ báo cáo [02_UT_ChamDiem_HoanChinh.docx](02_UT_ChamDiem_HoanChinh.docx).
+
+---
+
+## 9. TÀI KHOẢN KIỂM THỬ HỆ THỐNG VÀ DANH MỤC TÀI LIỆU CHUYÊN MÔN
 
 ### 8.1. Danh Sách Tài Khoản Kiểm Thử Mặc Định
 
@@ -442,7 +463,7 @@ Giảng viên và người đánh giá có thể tra cứu chi tiết từng ph�
 
 ---
 
-## 9. GIẤY PHÉP VÀ BẢN QUYỀN HỌC THUẬT
+## 10. GIẤY PHÉP VÀ BẢN QUYỀN HỌC THUẬT
 
 Đồ án được nghiên cứu và phát triển bởi Nhóm A+ sinh viên Khoa Toán - Tin, Trường Đại học Sư phạm — Đại học Đà Nẵng dưới sự hướng dẫn khoa học của **TS. Đặng Hùng Vĩ**. Toàn bộ mã nguồn và tài liệu kỹ thuật được cung cấp nhằm phục vụ công tác giảng dạy, học tập và nghiên cứu ứng dụng công nghệ giáo dục STEM Robotics.
 

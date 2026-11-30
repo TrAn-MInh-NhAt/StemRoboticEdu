@@ -72,6 +72,12 @@
             <span>Tất cả bài nộp</span>
           </a>
         </li>
+        <li class="sidebar-nav-item">
+          <a href="javascript:void(0)" onclick="switchTeacherView('analytics')" data-view="analytics" class="sidebar-nav-link">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Thống kê &amp; Phân tích</span>
+          </a>
+        </li>
         <!-- Cộng đồng & Vinh danh: Menu thả xuống phân hệ con -->
         <li class="sidebar-nav-item sidebar-dropdown" id="teacherCommunityDropdown">
           <button type="button" class="sidebar-dropdown-toggle" onclick="toggleSidebarDropdown(this)">
@@ -296,7 +302,8 @@
               </button>
             </form>
           </div>
-        </section>
+        </div>
+      </section>
       </div>
 
       <!-- ========================================================================= -->
@@ -614,6 +621,84 @@
     </div>
 
     <!-- ========================================================================= -->
+    <!-- PHÂN HỆ 5: THỐNG KÊ & PHÂN TÍCH ĐÀO TẠO (TKDL.01, TKDL.02, XBC.01)       -->
+    <!-- ========================================================================= -->
+    <div id="view-analytics" class="dashboard-view" style="display:none;">
+      <section class="card" style="border: 2px solid var(--c-text-main); box-shadow: 4px 4px 0 var(--c-primary); margin-bottom: 28px;">
+        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <span class="tech-chip" style="background: rgba(90, 82, 255, 0.12); color: #3730A3; font-weight: 700; margin-bottom: 6px; display: inline-block;">
+              TKDL.01 · TKDL.02 · XBC.01 (Dữ liệu SQL Server thực tế)
+            </span>
+            <h2 class="card-title" style="font-size: 1.4rem; font-weight: 800;">Thống Kê Kết Quả Nộp Bài, Log Lỗi &amp; Chủ Đề Nổi Bật</h2>
+            <p class="card-subtitle">Tổng hợp tự động từ bảng BaiNop, KetQuaDiem, DuAnBaiTap và NoiDungCongDong.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="loadTeacherAnalytics()">Làm mới thống kê</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px;">
+          <div class="bento-card" style="padding: 18px;">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--c-text-dim); text-transform: uppercase;">Tổng bài nộp</div>
+            <div id="tkdlTotalSubs" style="font-size: 2rem; font-weight: 800; color: var(--c-primary); margin: 4px 0;">--</div>
+            <div id="tkdlOnTimeRate" style="font-size: 0.8rem; color: #047857; font-weight: 600;">Đúng hạn: --%</div>
+          </div>
+          <div class="bento-card" style="padding: 18px;">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--c-text-dim); text-transform: uppercase;">Điểm trung bình</div>
+            <div id="tkdlAvgScore" style="font-size: 2rem; font-weight: 800; color: #B45309; margin: 4px 0;">--</div>
+            <div style="font-size: 0.8rem; color: var(--c-text-dim);">Thang điểm 10</div>
+          </div>
+          <div class="bento-card" style="padding: 18px;">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--c-text-dim); text-transform: uppercase;">Bài đã chốt đạt</div>
+            <div id="tkdlPassedCount" style="font-size: 2rem; font-weight: 800; color: #047857; margin: 4px 0;">--</div>
+            <div id="tkdlPendingCount" style="font-size: 0.8rem; color: var(--c-text-dim);">Chờ duyệt video: --</div>
+          </div>
+          <div class="bento-card" style="padding: 18px;">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--c-text-dim); text-transform: uppercase;">Cần sửa code</div>
+            <div id="tkdlFailCount" style="font-size: 2rem; font-weight: 800; color: #DC2626; margin: 4px 0;">--</div>
+            <div style="font-size: 0.8rem; color: var(--c-text-dim);">Log phân tích TKDL.02</div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px;">
+          <div class="bento-card" style="padding: 20px;">
+            <h3 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Phân Bổ Kết Quả Theo Dự Án (TKDL.01)</h3>
+            <div id="tkdlProjectBars" style="display: flex; flex-direction: column; gap: 12px;">
+              <p class="text-muted">Đang tải dữ liệu...</p>
+            </div>
+          </div>
+          <div class="bento-card" style="padding: 20px;">
+            <h3 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Xếp Hạng Lỗi Lập Trình Phổ Biến (TKDL.02)</h3>
+            <div id="tkdlErrorRanking" style="display: flex; flex-direction: column; gap: 10px;">
+              <p class="text-muted">Đang tải phân tích lỗi...</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-card" style="padding: 20px;">
+          <h3 style="font-size: 1.05rem; font-weight: 800; margin-bottom: 14px;">Báo Cáo &amp; Đánh Giá Chủ Đề Quan Tâm (XBC.01 · DF-03)</h3>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Hạng</th>
+                  <th>Lộ Trình / Chủ Đề</th>
+                  <th>Lĩnh Vực</th>
+                  <th>Lượt Nộp Bài</th>
+                  <th>Tỷ Lệ Đạt</th>
+                  <th>Lượt Bình Chọn</th>
+                  <th>Đánh Giá</th>
+                </tr>
+              </thead>
+              <tbody id="xbcTrendingBody">
+                <tr><td colspan="7" class="text-muted" style="text-align:center; padding:16px;">Đang tải báo cáo chủ đề...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================================= -->
     <!-- PHÂN HỆ QUẢN LÝ LỚP HỌC (LỚP 10/1) & DUYỆT THẺ HỌC VIÊN                  -->
     <!-- ========================================================================= -->
     <div id="view-classRoster" class="dashboard-view" style="display:none;">
@@ -862,7 +947,8 @@
       'classRoster': { elId: 'view-classRoster', title: 'Quản Lý Học Sinh Lớp 10/1 & Duyệt Thẻ' },
       'createProject': { elId: 'view-createProject', title: 'Giao Dự Án Thực Hành & Thiết Lập TestCase' },
       'materials': { elId: 'view-materials', title: 'Quản Lý Học Liệu, Bài Giảng & Linh Kiện Robotic' },
-      'allSubs': { elId: 'view-allSubs', title: 'Tất Cả Bài Nộp Của Học Sinh & Báo Cáo Đào Tạo' }
+      'allSubs': { elId: 'view-allSubs', title: 'Tất Cả Bài Nộp Của Học Sinh & Báo Cáo Đào Tạo' },
+      'analytics': { elId: 'view-analytics', title: 'Thống Kê Kết Quả, Log Lỗi & Chủ Đề Nổi Bật' }
     };
 
     function switchTeacherView(viewName) {
@@ -911,17 +997,19 @@
       if (viewName === 'allSubs' && typeof loadSubmissions === 'function') {
         loadSubmissions();
       }
+      if (viewName === 'analytics' && typeof loadTeacherAnalytics === 'function') {
+        loadTeacherAnalytics();
+      }
 
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     function syncTeacherViewFromHash() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const viewParam = urlParams.get('view');
       const hash = (window.location.hash || '').replace('#', '');
-      if (hash && teacherViews[hash]) {
-        switchTeacherView(hash);
-      } else {
-        switchTeacherView('pending');
-      }
+      const target = (viewParam && teacherViews[viewParam]) ? viewParam : ((hash && teacherViews[hash]) ? hash : 'pending');
+      switchTeacherView(target);
     }
     window.addEventListener('hashchange', syncTeacherViewFromHash);
 
@@ -2039,6 +2127,91 @@
         }
       } catch (err) {
         alert('Lỗi kết nối: ' + err.message);
+      }
+    }
+
+    async function loadTeacherAnalytics() {
+      try {
+        const [statsRes, errRes, trendRes] = await Promise.all([
+          fetch('/api/reports/submission-stats'),
+          fetch('/api/reports/error-analytics'),
+          fetch('/api/reports/trending-topics')
+        ]);
+        const [statsData, errData, trendData] = await Promise.all([statsRes.json(), errRes.json(), trendRes.json()]);
+
+        if (statsData.success && statsData.summary) {
+          const s = statsData.summary;
+          document.getElementById('tkdlTotalSubs').textContent = s.TongBaiNop || 0;
+          document.getElementById('tkdlOnTimeRate').textContent = `Đúng hạn: ${s.TyLeDungHanPercent || 100}%`;
+          document.getElementById('tkdlAvgScore').textContent = `${s.DiemTrungBinhChung || 0} / 10`;
+          document.getElementById('tkdlPassedCount').textContent = s.SoBaiDat || 0;
+          document.getElementById('tkdlPendingCount').textContent = `Chờ duyệt video: ${s.ChoDuyetVideo || 0}`;
+          document.getElementById('tkdlFailCount').textContent = s.CanSuaCode || 0;
+
+          const barsEl = document.getElementById('tkdlProjectBars');
+          const projs = statsData.byProject || [];
+          if (projs.length === 0) {
+            barsEl.innerHTML = '<p class="text-muted">Chưa có dữ liệu dự án.</p>';
+          } else {
+            barsEl.innerHTML = projs.map(p => {
+              const rate = p.TongBaiNop > 0 ? Math.round((p.SoBaiDat / p.TongBaiNop) * 100) : 0;
+              return `
+                <div>
+                  <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:700; margin-bottom:4px;">
+                    <span>${p.TenDuAn}</span>
+                    <span style="color:var(--c-primary);">${p.SoBaiDat}/${p.TongBaiNop} đạt (${rate}%) · TB: ${p.DiemTrungBinh}đ</span>
+                  </div>
+                  <div style="background:#E2E8F0; height:8px; border-radius:4px; overflow:hidden;">
+                    <div style="background:var(--c-primary); width:${rate}%; height:100%;"></div>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        if (errData.success) {
+          const rankEl = document.getElementById('tkdlErrorRanking');
+          const ranking = errData.ranking || [];
+          if (ranking.length === 0) {
+            rankEl.innerHTML = '<p class="text-muted">Chưa ghi nhận lỗi lập trình trong KetQuaDiem.</p>';
+          } else {
+            const maxCnt = Math.max(...ranking.map(r => r.count), 1);
+            rankEl.innerHTML = ranking.map((r, i) => `
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:700; margin-bottom:4px;">
+                  <span>#${i + 1} ${r.errorType}</span>
+                  <span style="color:#DC2626;">${r.count} lượt</span>
+                </div>
+                <div style="background:#FEE2E2; height:8px; border-radius:4px; overflow:hidden;">
+                  <div style="background:#DC2626; width:${Math.round((r.count / maxCnt) * 100)}%; height:100%;"></div>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        if (trendData.success) {
+          const tbody = document.getElementById('xbcTrendingBody');
+          const topics = trendData.topics || [];
+          if (topics.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center;">Chưa có dữ liệu chủ đề.</td></tr>';
+          } else {
+            tbody.innerHTML = topics.map(t => `
+              <tr>
+                <td><strong>#${t.Rank}</strong></td>
+                <td><strong>${t.TenLoTrinh}</strong></td>
+                <td><span class="badge badge-primary">${t.ChuDe}</span></td>
+                <td>${t.LuotNopBai} bài</td>
+                <td><strong style="color:#047857;">${t.TyLeDatPercent}%</strong></td>
+                <td>${t.TongLuotBinhChon} lượt</td>
+                <td>${t.isTopTrending ? '<span class="badge badge-warning">Top Trending (DF-03)</span>' : '<span class="badge badge-locked">Ổn định</span>'}</td>
+              </tr>
+            `).join('');
+          }
+        }
+      } catch (e) {
+        console.error('Lỗi loadTeacherAnalytics:', e);
       }
     }
 

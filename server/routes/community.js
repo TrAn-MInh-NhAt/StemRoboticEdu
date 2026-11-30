@@ -1,6 +1,25 @@
 const express = require('express');
 const router = express.Router();
 const { getPool, sql } = require('../config/db');
+const { isLoggedIn } = require('../middleware/authMiddleware');
+
+let binhChonTableReady = false;
+async function ensureBinhChonTable(pool) {
+  if (binhChonTableReady) return;
+  await pool.request().query(`
+    IF OBJECT_ID('dbo.BinhChon', 'U') IS NULL
+    BEGIN
+      CREATE TABLE BinhChon (
+        MaBinhChon INT IDENTITY(1,1) PRIMARY KEY,
+        MaNoiDung INT NOT NULL FOREIGN KEY REFERENCES NoiDungCongDong(MaNoiDung) ON DELETE CASCADE,
+        MaNguoiDung INT NOT NULL FOREIGN KEY REFERENCES NguoiDung(MaNguoiDung),
+        ThoiDiemVote DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT UQ_BinhChon_NoiDung_User UNIQUE (MaNoiDung, MaNguoiDung)
+      );
+    END
+  `);
+  binhChonTableReady = true;
+}
 
 // Danh sách từ khóa cấm / vi phạm quy chuẩn cộng đồng STEM Robotic Edu (TTCĐ.02)
 const PROHIBITED_KEYWORDS = [
@@ -15,12 +34,15 @@ function containsProhibitedKeywords(text) {
   return PROHIBITED_KEYWORDS.some(kw => lower.includes(kw));
 }
 
-// Helper lấy MaNguoiDung từ session hoặc header
+// Helper lấy MaNguoiDung từ session hoặc header (dev)
 function getUserId(req) {
   if (req.session && req.session.user) {
     return parseInt(req.session.user.MaNguoiDung, 10);
   }
-  return parseInt(req.headers['x-user-id'] || 3, 10);
+  if (process.env.NODE_ENV !== 'production' && req.headers['x-user-id']) {
+    return parseInt(req.headers['x-user-id'], 10);
+  }
+  return null;
 }
 
 // 1. GET /api/community/posts hoặc /api/thaoluan - Danh sách bài viết & Thảo luận (Đẩy bài mới lên đầu)
@@ -118,50 +140,84 @@ const createPostHandler = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Lỗi server khi đăng bài' });
   }
 };
-router.post('/posts', createPostHandler);
-router.post('/', createPostHandler);
+router.post('/posts', isLoggedIn, createPostHandler);
+router.post('/', isLoggedIn, createPostHandler);
 
-// 3. POST /api/thaoluan/:id/like hoặc /api/community/posts/:id/vote - Thích bài viết
+// 3. POST /api/thaoluan/:id/like hoặc /api/community/posts/:id/vote - Bình chọn/Thích bài viết (chống trùng lặp TTCD.02)
 const likePostHandler = async (req, res) => {
   const postId = parseInt(req.params.id);
+  const userId = getUserId(req);
 
   if (isNaN(postId)) {
     return res.status(400).json({ success: false, message: 'Mã bài viết không hợp lệ' });
   }
+  if (!userId) {
+    return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để bình chọn' });
+  }
 
   try {
     const pool = getPool();
+    await ensureBinhChonTable(pool);
+
+    const checkPost = await pool.request()
+      .input('id', sql.Int, postId)
+      .query('SELECT MaNoiDung FROM NoiDungCongDong WHERE MaNoiDung = @id');
+    if (checkPost.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy bài viết' });
+    }
+
+    const dupCheck = await pool.request()
+      .input('maNoiDung', sql.Int, postId)
+      .input('maNguoiDung', sql.Int, userId)
+      .query('SELECT MaBinhChon FROM BinhChon WHERE MaNoiDung = @maNoiDung AND MaNguoiDung = @maNguoiDung');
+
+    if (dupCheck.recordset.length > 0) {
+      return res.status(409).json({
+        success: false,
+        alreadyVoted: true,
+        message: 'Bạn đã bình chọn cho nội dung này rồi! Mỗi tài khoản chỉ được bình chọn 1 lần (TTCD.02).'
+      });
+    }
+
+    await pool.request()
+      .input('maNoiDung', sql.Int, postId)
+      .input('maNguoiDung', sql.Int, userId)
+      .query('INSERT INTO BinhChon (MaNoiDung, MaNguoiDung) VALUES (@maNoiDung, @maNguoiDung)');
+
     const result = await pool.request()
       .input('id', sql.Int, postId)
       .query(`
         UPDATE NoiDungCongDong
         SET LuotThich = ISNULL(LuotThich, 0) + 1,
-            SoLuotBinhChon = SoLuotBinhChon + 1
+            SoLuotBinhChon = ISNULL(SoLuotBinhChon, 0) + 1
         OUTPUT INSERTED.LuotThich, INSERTED.SoLuotBinhChon
         WHERE MaNoiDung = @id
       `);
 
-    if (result.recordset.length === 0) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy bài viết' });
-    }
-
     const newLikes = result.recordset[0].LuotThich;
     return res.json({
       success: true,
-      message: 'Cảm ơn bạn đã thích bài viết!',
+      message: 'Bình chọn thành công! Cảm ơn đóng góp của bạn.',
       likes: newLikes,
       votes: newLikes,
       isTopTrending: newLikes >= 20
     });
   } catch (err) {
-    console.error('Lỗi like bài viết:', err.message);
-    return res.status(500).json({ success: false, message: 'Lỗi server khi thích bài viết' });
+    if (err.number === 2627 || err.number === 2601) {
+      return res.status(409).json({
+        success: false,
+        alreadyVoted: true,
+        message: 'Bạn đã bình chọn cho nội dung này rồi! Mỗi tài khoản chỉ được bình chọn 1 lần (TTCD.02).'
+      });
+    }
+    console.error('Lỗi like/vote bài viết:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi bình chọn bài viết' });
   }
 };
-router.post('/posts/:id/like', likePostHandler);
-router.post('/:id/like', likePostHandler);
-router.post('/posts/:id/vote', likePostHandler);
-router.post('/:id/vote', likePostHandler);
+router.post('/posts/:id/like', isLoggedIn, likePostHandler);
+router.post('/:id/like', isLoggedIn, likePostHandler);
+router.post('/posts/:id/vote', isLoggedIn, likePostHandler);
+router.post('/:id/vote', isLoggedIn, likePostHandler);
 
 // 3.1. POST /api/thaoluan/:id/comment hoặc /api/community/posts/:id/comment - Thêm bình luận
 const commentPostHandler = async (req, res) => {
@@ -222,8 +278,8 @@ const commentPostHandler = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Lỗi server khi đăng bình luận' });
   }
 };
-router.post('/posts/:id/comment', commentPostHandler);
-router.post('/:id/comment', commentPostHandler);
+router.post('/posts/:id/comment', isLoggedIn, commentPostHandler);
+router.post('/:id/comment', isLoggedIn, commentPostHandler);
 
 // 3.3. POST /api/thaoluan/:id/resolve hoặc /api/community/posts/:id/resolve - Gắn nhãn "Đã giải quyết" (TTCĐ.02)
 const resolvePostHandler = async (req, res) => {
@@ -272,8 +328,8 @@ const resolvePostHandler = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Lỗi server khi gắn nhãn giải quyết' });
   }
 };
-router.post('/posts/:id/resolve', resolvePostHandler);
-router.post('/:id/resolve', resolvePostHandler);
+router.post('/posts/:id/resolve', isLoggedIn, resolvePostHandler);
+router.post('/:id/resolve', isLoggedIn, resolvePostHandler);
 
 // 3.2. GET /api/thaoluan/:id/comments hoặc /api/community/posts/:id/comments - Lấy danh sách bình luận
 const getCommentsHandler = async (req, res) => {

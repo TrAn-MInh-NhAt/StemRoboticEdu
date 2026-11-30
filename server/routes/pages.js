@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
 const { isLoggedIn, requireRole, isTeacherOrAdmin } = require('../middleware/authMiddleware');
 
@@ -168,8 +169,13 @@ router.post('/login', async (req, res) => {
 
     const user = result.recordset[0];
 
-    // So sánh mật khẩu
-    if (password !== user.MatKhau) {
+    // So sánh mật khẩu (hỗ trợ cả bcrypt hash và plaintext legacy)
+    const isBcrypt = typeof user.MatKhau === 'string' && (user.MatKhau.startsWith('$2a$') || user.MatKhau.startsWith('$2b$'));
+    const isPasswordValid = isBcrypt
+      ? await bcrypt.compare(password, user.MatKhau)
+      : (password === user.MatKhau);
+
+    if (!isPasswordValid) {
       return res.render('login', { error: 'Email hoặc mật khẩu không đúng' });
     }
 

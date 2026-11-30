@@ -578,14 +578,19 @@
       try {
         btn.disabled = true;
         let res = await fetch(`/api/thaoluan/${postId}/like`, { method: 'POST' });
-        if (!res.ok) {
+        if (res.status === 404) {
           res = await fetch(`/api/community/posts/${postId}/like`, { method: 'POST' });
         }
-        if (!res.ok) {
+        if (res.status === 404) {
           res = await fetch(`/api/community/posts/${postId}/vote`, { method: 'POST' });
         }
+        const result = await res.json().catch(() => ({}));
+        if (res.status === 409 || result.alreadyVoted) {
+          if (typeof showToast === 'function') showToast(result.message || 'Bạn đã bình chọn cho nội dung này rồi!');
+          else alert(result.message || 'Bạn đã bình chọn cho nội dung này rồi!');
+          return;
+        }
         if (!res.ok) return;
-        const result = await res.json();
         if (result.success) {
           const countSpan = document.getElementById(`like-count-${postId}`);
           if (countSpan) countSpan.textContent = result.likes || result.votes || 0;

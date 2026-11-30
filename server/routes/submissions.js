@@ -311,16 +311,23 @@ router.post('/submissions', requireRole('Học sinh'), upload.single('codeFile')
       return res.status(401).json({ success: false, message: 'Chưa xác thực danh tính học sinh' });
     }
 
-    // Kiểm tra dự án và điều kiện tiên quyết (DF-02)
+    // Kiểm tra dự án, hạn nộp (QLDA.01) và điều kiện tiên quyết (DF-02)
     const projectRes = await pool.request()
       .input('maDuAn', sql.Int, maDuAn)
-      .query(`SELECT MaDuAn, TenDuAn, MaDuAnTienQuyet, TrangThai FROM DuAnBaiTap WHERE MaDuAn = @maDuAn`);
+      .query(`SELECT MaDuAn, TenDuAn, MaDuAnTienQuyet, TrangThai, HanNop FROM DuAnBaiTap WHERE MaDuAn = @maDuAn`);
 
     if (projectRes.recordset.length === 0) {
       return res.status(404).json({ success: false, message: 'Dự án không tồn tại' });
     }
 
     const project = projectRes.recordset[0];
+    if (project.TrangThai === 'Đã đóng' || (project.HanNop && new Date(project.HanNop) < new Date())) {
+      return res.status(403).json({
+        success: false,
+        expired: true,
+        message: `Dự án '${project.TenDuAn}' đã hết hạn nộp bài (Deadline: ${project.HanNop ? new Date(project.HanNop).toLocaleString('vi-VN') : 'Đã đóng'}). Hệ thống đã khóa chức năng nộp bài (QLDA.01).`
+      });
+    }
     if (project.MaDuAnTienQuyet) {
       const prereqCheck = await pool.request()
         .input('prereqId', sql.Int, project.MaDuAnTienQuyet)
@@ -441,6 +448,15 @@ router.post('/submissions', requireRole('Học sinh'), upload.single('codeFile')
       passedAll,
       trangThai: trangThaiBaiNop,
       logLoi,
+      thoiGianChay_ms: totalTimeMs,
+      ketQuaChiTiet: (judgeResult.results || []).map(r => ({
+        test_case_id: r.test_case_id,
+        status: r.passed ? 'PASS' : 'FAIL',
+        actual_output: r.actual_output,
+        expected_output: r.expected_output,
+        time_ms: r.time_ms,
+        error_log: r.error_log
+      })),
       message: passedAll 
         ? 'Mã nguồn đã vượt qua 100% Test Case. Trạng thái bài nộp đã tự động chuyển sang "Chờ duyệt Video" (DF-01).' 
         : `Code của bạn chưa vượt qua 100% Test Case (${diemCode}/10.0). Vui lòng xem Log lỗi và nộp lại.`
