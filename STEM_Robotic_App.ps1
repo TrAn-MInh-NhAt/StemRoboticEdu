@@ -85,7 +85,7 @@ Wait-Process -Id $PID -ErrorAction SilentlyContinue
 foreach (`$id in @($pidList)) {
     cmd /c "taskkill /F /T /PID `$id >nul 2>&1"
 }
-Get-NetTCPConnection -LocalPort 80, 5000 -ErrorAction SilentlyContinue | ForEach-Object {
+Get-NetTCPConnection -LocalPort 80, 443, 5000 -ErrorAction SilentlyContinue | ForEach-Object {
     Stop-Process -Id `$_.OwningProcess -Force -ErrorAction SilentlyContinue
 }
 "@
@@ -93,8 +93,10 @@ Get-NetTCPConnection -LocalPort 80, 5000 -ErrorAction SilentlyContinue | ForEach
     Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -WindowStyle Hidden -EncodedCommand $encodedCmd" -WindowStyle Hidden
 
     Write-Host "`n----------------------------------------------------------" -ForegroundColor DarkGray
-    Write-Host " TRANG THAI: DANG HOAT DONG (PORT 80 & PORT 5000 SAN SANG)" -ForegroundColor Green
-    Write-Host " - Link tren may ban : http://localhost" -ForegroundColor White
+    Write-Host " TRANG THAI: DANG HOAT DONG (PORT 80, 443 & PORT 5000 SAN SANG)" -ForegroundColor Green
+    Write-Host " - Link HTTP cuc bo  : http://localhost" -ForegroundColor White
+    Write-Host " - Link HTTPS cuc bo : https://localhost" -ForegroundColor White
+    Start-Process "http://localhost" -ErrorAction SilentlyContinue
     if ($publicUrl) {
         Set-Clipboard -Value $publicUrl -ErrorAction SilentlyContinue
         Write-Host " - Link gui moi nguoi: $publicUrl" -ForegroundColor Cyan

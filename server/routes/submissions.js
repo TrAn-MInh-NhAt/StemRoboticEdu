@@ -391,8 +391,8 @@ router.post('/submissions', requireRole('Học sinh'), upload.single('codeFile')
         code: fileContent,
         filename: originalName,
         test_cases: testCases,
-        time_limit_ms: 5000
-      }, { timeout: 12000 });
+        time_limit_ms: 3000
+      }, { timeout: 15000 });
       judgeResult = resp.data;
     } catch (jErr) {
       console.error('Lỗi kết nối máy chấm tự động:', jErr.message);
@@ -402,15 +402,20 @@ router.post('/submissions', requireRole('Học sinh'), upload.single('codeFile')
       });
     }
 
-    const diemCode = judgeResult.total_score || 0.0;
+    const diemCode = Number(judgeResult.total_score || 0.0);
     const passedAll = Boolean(judgeResult.passed_all);
-    const ketQuaCode = passedAll ? 'Đạt' : 'Không đạt';
+    const hasErrorOrTle = Boolean(judgeResult.has_error_or_tle) ||
+      (Array.isArray(judgeResult.results) && judgeResult.results.some(r =>
+        r.is_error || r.is_tle || r.status === 'ERROR' || r.status === 'TLE' || (Number(r.time_ms) > 3000)
+      ));
+    // THỰC THI CHUẨN NGHIỆP VỤ XLBN.02 - XLBN.03 - KQBN.01:
+    // Đạt điều kiện chuyển duyệt Video khi: không có TestCase nào Error/TLE (>3000ms) và DiemCode >= 8.0
+    const readyForVideo = !hasErrorOrTle && diemCode >= 8.0;
+    const ketQuaCode = readyForVideo ? 'Đạt' : 'Không đạt';
     const logLoi = judgeResult.log || '';
     const totalTimeMs = judgeResult.total_time_ms || 0;
 
-    // THỰC THI CHUẨN NGHIỆP VỤ DF-01:
-    // Nếu đạt 100% Test Case -> 'Chờ duyệt Video', nếu chưa đạt -> 'Chưa đạt — Cần sửa code'
-    let trangThaiBaiNop = passedAll ? 'Chờ duyệt Video' : 'Chưa đạt — Cần sửa code';
+    let trangThaiBaiNop = readyForVideo ? 'Chờ duyệt Video' : 'Chưa đạt — Cần sửa code';
 
     // 4. Lưu bài nộp vào bảng BaiNop (ENT-06)
     const insertBaiNop = await pool.request()
@@ -446,20 +451,24 @@ router.post('/submissions', requireRole('Học sinh'), upload.single('codeFile')
       diemCode,
       ketQuaCode,
       passedAll,
+      readyForVideo,
+      hasErrorOrTle,
       trangThai: trangThaiBaiNop,
       logLoi,
       thoiGianChay_ms: totalTimeMs,
       ketQuaChiTiet: (judgeResult.results || []).map(r => ({
         test_case_id: r.test_case_id,
-        status: r.passed ? 'PASS' : 'FAIL',
+        status: r.status || (r.passed ? 'PASS' : 'FAIL'),
         actual_output: r.actual_output,
         expected_output: r.expected_output,
         time_ms: r.time_ms,
         error_log: r.error_log
       })),
-      message: passedAll 
-        ? 'Mã nguồn đã vượt qua 100% Test Case. Trạng thái bài nộp đã tự động chuyển sang "Chờ duyệt Video" (DF-01).' 
-        : `Code của bạn chưa vượt qua 100% Test Case (${diemCode}/10.0). Vui lòng xem Log lỗi và nộp lại.`
+      message: readyForVideo
+        ? `Mã nguồn đạt ${diemCode}/10.0 điểm (không có lỗi/TLE). Trạng thái bài nộp đã tự động chuyển sang "Chờ duyệt Video" (DF-01).`
+        : (hasErrorOrTle
+            ? `Bài nộp bị lỗi thực thi hoặc vượt quá thời gian 3000ms (${diemCode}/10.0). Vui lòng kiểm tra Log lỗi và nộp lại.`
+            : `Code của bạn đạt ${diemCode}/10.0 (< 8.0 điểm chuẩn). Vui lòng xem Log lỗi và nộp lại.`)
     });
 
   } catch (err) {
@@ -800,6 +809,52 @@ router.post('/teacher/projects', isTeacherOrAdmin, async (req, res) => {
     return res.status(500).json({ success: false, message: 'Lỗi server khi giao dự án: ' + err.message });
   }
 });
+
+// =========================================================================
+// 6.1 PATCH /api/projects/:id/status - Giáo viên Đóng/Mở bài tập/dự án (QLDA.01)
+// =========================================================================
+const handleToggleProjectStatus = async (req, res) => {
+  try {
+    const pool = getPool();
+    const id = parseInt(req.params.id, 10);
+    if (!id) {
+      return res.status(400).json({ success: false, message: 'Mã dự án không hợp lệ.' });
+    }
+
+    const cur = await pool.request()
+      .input('id', sql.Int, id)
+      .query(`SELECT MaDuAn, TenDuAn, TrangThai FROM DuAnBaiTap WHERE MaDuAn = @id`);
+    if (cur.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy dự án/bài tập.' });
+    }
+
+    const allowed = ['Đang mở', 'Đã đóng'];
+    const requested = req.body && (req.body.trangThai || req.body.TrangThai);
+    const nextStatus = allowed.includes(requested)
+      ? requested
+      : (cur.recordset[0].TrangThai === 'Đã đóng' ? 'Đang mở' : 'Đã đóng');
+
+    const upd = await pool.request()
+      .input('id', sql.Int, id)
+      .input('trangThai', sql.NVarChar(30), nextStatus)
+      .query(`
+        UPDATE DuAnBaiTap SET TrangThai = @trangThai
+        OUTPUT INSERTED.MaDuAn, INSERTED.TenDuAn, INSERTED.TrangThai
+        WHERE MaDuAn = @id
+      `);
+
+    return res.json({
+      success: true,
+      message: `Đã chuyển trạng thái bài tập "${upd.recordset[0].TenDuAn}" sang "${nextStatus}".`,
+      project: upd.recordset[0]
+    });
+  } catch (err) {
+    console.error('Lỗi cập nhật trạng thái dự án (QLDA.01):', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi cập nhật trạng thái bài tập.' });
+  }
+};
+router.patch('/projects/:id/status', isTeacherOrAdmin, handleToggleProjectStatus);
+router.post('/projects/:id/status', isTeacherOrAdmin, handleToggleProjectStatus);
 
 // GET /api/teacher/projects/:id/testcases - Lấy chi tiết dự án & danh sách TestCase để chỉnh sửa (QLDA.01)
 router.get('/teacher/projects/:id/testcases', isTeacherOrAdmin, async (req, res) => {

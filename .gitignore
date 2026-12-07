@@ -6,6 +6,7 @@
 .env
 .env.*
 !.env.example
+server/certs/
 
 # 2. Dependency Directories (Node.js & Python)
 node_modules/

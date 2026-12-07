@@ -1,20 +1,21 @@
 /**
  * Hệ thống Học tập STEM Robotic cấp Trung học
- * Mô-đun đánh giá mã nguồn và kết quả kiểm thử bài nộp (XLBN.02 - XLBN.03 - KQBN.01)
+ * Dịch vụ nghiệp vụ: Chấm điểm và điều hướng bài nộp mã nguồn tự động (XLBN.02 - XLBN.03 - KQBN.01)
  */
 
-const DEFAULT_TIME_LIMIT_MS = 3000;
-const DEFAULT_PASS_THRESHOLD = 8.0;
+const DEFAULT_TIME_LIMIT_MS = 3000; // Giới hạn thời gian chạy tối đa mặc định (ms)
+const DEFAULT_PASS_THRESHOLD = 8.0; // Ngưỡng điểm đạt tối thiểu mặc định
+const DEFAULT_MAX_SCORE = 10;       // Thang điểm tối đa mặc định
 
 /**
  * Đánh giá kết quả kiểm thử bài nộp mã nguồn
- * @param {Object} baiNop - Thông tin bài nộp (MaBaiNop, MaHocSinh, MaBaiTap)
- * @param {Array} danhSachKetQuaTest - Danh sách kết quả chạy từng test case
- * @param {Object} cauHinh - Cấu hình tùy chọn (gioiHanThoiGian_ms, nguongDiemDat)
- * @returns {Object} Kết quả đánh giá bài nộp
+ * @param {Object} baiNop - Thông tin định danh bài nộp (MaBaiNop, MaHocSinh, MaBaiTap)
+ * @param {Array} danhSachKetQuaTest - Danh sách kết quả chạy từng Test Case
+ * @param {Object} cauHinh - Cấu hình tùy chọn (gioiHanThoiGian_ms, nguongDiemDat, thangDiemToiDa)
+ * @returns {Object} Kết quả đánh giá tổng hợp bài nộp
  */
 function evaluateCodeSubmission(baiNop, danhSachKetQuaTest, cauHinh = {}) {
-  // 1. Kiểm tra dữ liệu đầu vào (Validation)
+  // 1. Kiểm tra tính hợp lệ của dữ liệu đầu vào (Validation)
   if (
     !baiNop ||
     typeof baiNop !== 'object' ||
@@ -47,7 +48,7 @@ function evaluateCodeSubmission(baiNop, danhSachKetQuaTest, cauHinh = {}) {
     throw new Error('Tong TrongSoDiem cua bo Test Case phai lon hon 0');
   }
 
-  // 2. Thiết lập cấu hình đánh giá
+  // 2. Thiết lập cấu hình ngưỡng chấm điểm
   const gioiHanThoiGian_ms =
     typeof cauHinh.gioiHanThoiGian_ms === 'number'
       ? cauHinh.gioiHanThoiGian_ms
@@ -58,13 +59,18 @@ function evaluateCodeSubmission(baiNop, danhSachKetQuaTest, cauHinh = {}) {
       ? cauHinh.nguongDiemDat
       : DEFAULT_PASS_THRESHOLD;
 
+  const thangDiemToiDa =
+    typeof cauHinh.thangDiemToiDa === 'number' && cauHinh.thangDiemToiDa > 0
+      ? cauHinh.thangDiemToiDa
+      : DEFAULT_MAX_SCORE;
+
+  // 3. Kiểm soát Time Limit Exceeded & Tổng hợp trọng số từng Test Case
   let trongSoDat = 0;
   let coQuaThoiGian = false;
   let coLoiThucThi = false;
   const DanhSachLogLoi = [];
   const ChiTietKetQua = [];
 
-  // 3. Xử lý từng kết quả kiểm thử
   for (const item of danhSachKetQuaTest) {
     const maTC = item.MaTestCase || 'UNKNOWN_TC';
     let datTestCase = false;
@@ -97,8 +103,8 @@ function evaluateCodeSubmission(baiNop, danhSachKetQuaTest, cauHinh = {}) {
     });
   }
 
-  // 4. Tính điểm tổng và quy đổi thang điểm 10
-  const DiemTong = Math.round((trongSoDat / tongTrongSo) * 10 * 100) / 100;
+  // 4. Tính điểm tổng theo thang điểm hệ thống (mặc định thang 10)
+  const DiemTong = Math.round((trongSoDat / tongTrongSo) * thangDiemToiDa * 100) / 100;
 
   // 5. Trigger điều hướng trạng thái bài nộp
   const DatDieuKienCode = !coQuaThoiGian && !coLoiThucThi && DiemTong >= nguongDiemDat;
@@ -123,5 +129,6 @@ function evaluateCodeSubmission(baiNop, danhSachKetQuaTest, cauHinh = {}) {
 module.exports = {
   evaluateCodeSubmission,
   DEFAULT_TIME_LIMIT_MS,
-  DEFAULT_PASS_THRESHOLD
+  DEFAULT_PASS_THRESHOLD,
+  DEFAULT_MAX_SCORE
 };

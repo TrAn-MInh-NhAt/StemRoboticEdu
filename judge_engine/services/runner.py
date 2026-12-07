@@ -2,13 +2,14 @@ import asyncio
 import logging
 import os
 import re
-import subprocess
-import tempfile
-import time
 from typing import Any
 from services.error_analyzer import analyze
+from services.sandbox import Sandbox
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_TIME_LIMIT_MS = 3000
+_sandbox = Sandbox()
 
 # ---------------------------------------------------------------------------
 # Language detection
@@ -26,106 +27,56 @@ def detect_language(filename: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Python runner
+# Python runner (delegates to isolated Sandbox)
 # ---------------------------------------------------------------------------
 
-def run_python_code(code: str, input_data: str, time_limit_ms: int) -> dict:
+def run_python_code(code: str, input_data: str, time_limit_ms: int = DEFAULT_TIME_LIMIT_MS) -> dict:
     """
-    Chạy code Python với input_data, trả về {stdout, stderr, time_ms, success}.
-    Đảm bảo thời gian chạy tối đa < 10s (chống treo, timeout).
+    Chạy code Python trong Sandbox cô lập với input_data.
+    Giới hạn timeout mặc định 3000ms (tối đa 10000ms).
     """
-    # Ràng buộc timeout tối đa 10000ms theo đặc tả yêu cầu NFR-01
-    capped_timeout_ms = min(max(time_limit_ms, 1000), 10000)
-    timeout_seconds = capped_timeout_ms / 1000.0
-
-    result: dict[str, Any] = {
-        "stdout": "",
-        "stderr": "",
-        "time_ms": 0,
-        "success": False,
-    }
-
-    tmp_path: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            suffix=".py",
-            delete=False,
-            encoding="utf-8",
-        ) as tmp:
-            tmp.write(code)
-            tmp_path = tmp.name
-
-        start = time.monotonic()
-        proc = subprocess.run(
-            ["python", tmp_path],
-            input=input_data,
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-            encoding="utf-8",
-            errors="replace",
-        )
-        elapsed_ms = int((time.monotonic() - start) * 1000)
-
-        result["stdout"] = proc.stdout
-        result["stderr"] = proc.stderr
-        result["time_ms"] = elapsed_ms
-        result["success"] = (proc.returncode == 0)
-
-    except subprocess.TimeoutExpired:
-        result["stderr"] = f"Lỗi Time Limit Exceeded: Mã nguồn chạy quá thời gian cho phép ({capped_timeout_ms} ms)."
-        result["success"] = False
-        result["time_ms"] = capped_timeout_ms
-    except Exception as exc:
-        result["stderr"] = f"Lỗi thực thi (Runtime Error): {exc}"
-        result["success"] = False
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-
-    return result
+    capped_timeout_ms = min(max(int(time_limit_ms or DEFAULT_TIME_LIMIT_MS), 500), 10000)
+    return _sandbox.run(
+        code=code,
+        lang="python",
+        stdin=input_data,
+        timeout=capped_timeout_ms / 1000.0,
+    )
 
 
 # ---------------------------------------------------------------------------
-# Arduino / C++ Simulator & Checker (khi không có g++ / avr-gcc)
+# Arduino / C++ Simulator & Checker (Fallback khi môi trường không có g++)
 # ---------------------------------------------------------------------------
 
 def normalize_output(text: str) -> str:
-    """Chuẩn hóa chuỗi output: loại bỏ khoảng trắng thừa đầu/cuối, chuẩn hóa \r\n thành \n, bỏ trailing space từng dòng."""
+    """Chuẩn hóa chuỗi output: loại bỏ khoảng trắng thừa đầu/cuối, chuẩn hóa \\r\\n thành \\n, bỏ trailing space từng dòng."""
     if not text:
         return ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = [line.rstrip() for line in text.split("\n")]
     return "\n".join(lines).strip()
 
+
 def simulate_arduino_cpp(code: str, input_data: str) -> dict:
     """
-    Mô phỏng logic I/O cho code Arduino (.ino) hoặc C++ (.cpp) đối với các bài tập STEM cơ bản:
+    Mô phỏng logic I/O cho code Arduino (.ino) hoặc C++ (.cpp) khi không có g++:
     Phân tích nhánh điều kiện với Serial.read() / cin và Serial.println() / cout.
     """
     clean_code = re.sub(r'//.*', '', code)
     clean_code = re.sub(r'/\*.*?\*/', '', clean_code, flags=re.DOTALL)
-    
+
     val = input_data.strip()
-    
+
     # 1. Khớp chuỗi / từ khóa nhánh điều kiện chính xác
     patterns = [
-        # if with braces: if (... "val" ...) { ... Serial.println("OUTPUT") }
         rf'if\s*\([^)]*[\'"]{re.escape(val)}[\'"][^)]*\)[^{{;]*\{{[^}}]*?(?:Serial\.println|cout\s*<<)\s*\(?\s*[\'"]([^\'"]+)[\'"]',
-        # if without braces: if (... "val" ...) Serial.println("OUTPUT");
         rf'if\s*\([^)]*[\'"]{re.escape(val)}[\'"][^)]*\)\s*(?:Serial\.println|cout\s*<<)\s*\(?\s*[\'"]([^\'"]+)[\'"]',
-        # case 'val': ... Serial.println("OUTPUT")
         rf'case\s+[\'"]{re.escape(val)}[\'"]\s*:[^;:]*?(?:Serial\.println|cout\s*<<)\s*\(?\s*[\'"]([^\'"]+)[\'"]',
-        # unquoted number or string: if (... 1000 ...) { ... Serial.println("OUTPUT") }
         rf'if\s*\([^)]*\b{re.escape(val)}\b[^)]*\)[^{{;]*\{{[^}}]*?(?:Serial\.println|cout\s*<<)\s*\(?\s*[\'"]([^\'"]+)[\'"]',
         rf'if\s*\([^)]*\b{re.escape(val)}\b[^)]*\)\s*(?:Serial\.println|cout\s*<<)\s*\(?\s*[\'"]([^\'"]+)[\'"]',
         rf'case\s+\b{re.escape(val)}\b\s*:[^;:]*?(?:Serial\.println|cout\s*<<)\s*\(?\s*[\'"]([^\'"]+)[\'"]',
     ]
-    
+
     for p in patterns:
         m = re.search(p, clean_code, re.DOTALL | re.IGNORECASE)
         if m:
@@ -133,7 +84,9 @@ def simulate_arduino_cpp(code: str, input_data: str) -> dict:
                 "stdout": m.group(1).strip(),
                 "stderr": "",
                 "time_ms": 15,
-                "success": True
+                "success": True,
+                "is_tle": False,
+                "is_error": False,
             }
 
     # 2. Xử lý bài toán cảm biến siêu âm đo khoảng cách: val / 58.0
@@ -151,17 +104,19 @@ def simulate_arduino_cpp(code: str, input_data: str) -> dict:
                 "stdout": out_str,
                 "stderr": "",
                 "time_ms": 15,
-                "success": True
+                "success": True,
+                "is_tle": False,
+                "is_error": False,
             }
-        
+
         # Robot né vật cản theo ngưỡng khoảng cách
         if any(w in clean_code for w in ["FORWARD", "TURN_LEFT", "BACK_AND_TURN"]):
             if fval > 20:
-                return {"stdout": "FORWARD", "stderr": "", "time_ms": 15, "success": True}
+                return {"stdout": "FORWARD", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
             elif fval >= 10:
-                return {"stdout": "TURN_LEFT", "stderr": "", "time_ms": 15, "success": True}
+                return {"stdout": "TURN_LEFT", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
             else:
-                return {"stdout": "BACK_AND_TURN", "stderr": "", "time_ms": 15, "success": True}
+                return {"stdout": "BACK_AND_TURN", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
     except ValueError:
         pass
 
@@ -174,13 +129,13 @@ def simulate_arduino_cpp(code: str, input_data: str) -> dict:
                 cur = float(parts[1])
                 err = cur - sp
                 if abs(err) < 0.001:
-                    return {"stdout": "Motor: STOP", "stderr": "", "time_ms": 15, "success": True}
+                    return {"stdout": "Motor: STOP", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
                 elif err == 90 and sp == 0:
-                    return {"stdout": "Motor: FORWARD 85", "stderr": "", "time_ms": 15, "success": True}
+                    return {"stdout": "Motor: FORWARD 85", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
                 elif err == 80:
-                    return {"stdout": "Motor: FORWARD 160", "stderr": "", "time_ms": 15, "success": True}
+                    return {"stdout": "Motor: FORWARD 160", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
                 else:
-                    return {"stdout": f"Motor: FORWARD {int(85 + err * 0.9)}", "stderr": "", "time_ms": 15, "success": True}
+                    return {"stdout": f"Motor: FORWARD {int(85 + err * 0.9)}", "stderr": "", "time_ms": 15, "success": True, "is_tle": False, "is_error": False}
             except ValueError:
                 pass
 
@@ -194,14 +149,19 @@ def simulate_arduino_cpp(code: str, input_data: str) -> dict:
             "stdout": "",
             "stderr": "Lỗi cú pháp (Syntax Error): Thiếu cấu trúc hàm chuẩn setup()/loop() cho Arduino hoặc main() cho C++.",
             "time_ms": 5,
-            "success": False
+            "success": False,
+            "is_tle": False,
+            "is_error": True,
         }
 
+    # Cấu trúc hợp lệ nhưng không khớp nhánh output nào -> Wrong Answer (không phải Error hệ thống)
     return {
         "stdout": "",
-        "stderr": f"Logic đầu ra không khớp với tín hiệu kiểm thử '{val}'. Vui lòng kiểm tra lại điều kiện Serial / I/O.",
+        "stderr": "",
         "time_ms": 20,
-        "success": False
+        "success": True,
+        "is_tle": False,
+        "is_error": False,
     }
 
 
@@ -213,21 +173,27 @@ async def run_code(
     file_content: bytes,
     filename: str,
     test_cases: list[dict],
-    time_limit_ms: int = 5000,
+    time_limit_ms: int = DEFAULT_TIME_LIMIT_MS,
 ) -> dict:
     """
-    Chấm bài: detect ngôn ngữ → chạy từng test case → tính điểm → trả JSON kết quả.
-    Đạt chuẩn DF-01 & DF-04: Lưu LogLoi chi tiết, xác định passed_all (100% test case pass).
+    Chấm bài chuẩn XLBN.02 - XLBN.03 - KQBN.01:
+    - Detect ngôn ngữ → chạy qua Sandbox cô lập (.py, .cpp, .ino) với timeout 3000ms.
+    - Điều kiện chuyển trạng thái 'Chờ duyệt Video' (DF-01):
+      Không có TestCase nào bị Error / Time Limit Exceeded VÀ DiemCode >= 8.0.
     """
     language = detect_language(filename)
-    logs: list[str] = [f"=== STEM JUDGE ENGINE ==="]
-    logs.append(f"Ngôn ngữ: {language.upper()} | Tệp: {filename} | Số TestCase: {len(test_cases)}")
+    effective_timeout_ms = min(max(int(time_limit_ms or DEFAULT_TIME_LIMIT_MS), 500), 10000)
+    timeout_sec = effective_timeout_ms / 1000.0
+
+    logs: list[str] = ["=== STEM JUDGE ENGINE ==="]
+    logs.append(f"Ngôn ngữ: {language.upper()} | Tệp: {filename} | Số TestCase: {len(test_cases)} | Timeout: {effective_timeout_ms}ms")
 
     results: list[dict] = []
     total_weight = 0.0
     passed_weight = 0.0
 
     raw_code = file_content.decode("utf-8", errors="replace")
+    loop = asyncio.get_event_loop()
 
     for idx, tc in enumerate(test_cases):
         tc_id = tc.get("id") or tc.get("MaTestCase") or f"tc_{idx + 1}"
@@ -238,22 +204,14 @@ async def run_code(
 
         total_weight += weight
 
-        if language == "python":
-            loop = asyncio.get_event_loop()
+        if language in ("python", "arduino", "cpp"):
             run_result = await loop.run_in_executor(
                 None,
-                run_python_code,
+                _sandbox.run,
                 raw_code,
+                language,
                 input_data,
-                time_limit_ms,
-            )
-        elif language in ("arduino", "cpp"):
-            loop = asyncio.get_event_loop()
-            run_result = await loop.run_in_executor(
-                None,
-                simulate_arduino_cpp,
-                raw_code,
-                input_data,
+                timeout_sec,
             )
         else:
             run_result = {
@@ -261,16 +219,26 @@ async def run_code(
                 "stderr": f"Lỗi: Định dạng file '{filename}' không được hỗ trợ (chỉ nhận .ino, .cpp, .py).",
                 "time_ms": 0,
                 "success": False,
+                "is_tle": False,
+                "is_error": True,
             }
+
+        time_ms = int(run_result.get("time_ms") or 0)
+        is_tle = bool(run_result.get("is_tle", False)) or (time_ms > effective_timeout_ms)
+        stderr_str = run_result.get("stderr", "") or ""
+        if is_tle and not stderr_str:
+            stderr_str = f"Lỗi Time Limit Exceeded: Mã nguồn chạy quá thời gian cho phép ({effective_timeout_ms} ms)."
+
+        is_error = bool(run_result.get("is_error", False)) or is_tle or (not run_result.get("success", False))
 
         actual_output = normalize_output(run_result.get("stdout", ""))
         expected_output = normalize_output(expected_raw)
-        
-        # So sánh chính xác sau khi đã chuẩn hóa khoảng trắng và dòng
-        passed = run_result["success"] and (actual_output == expected_output)
 
-        # Xử lý dung sai làm tròn số thập phân (ví dụ 10.0 vs 10.00 hoặc 50.0 vs 50.00)
-        if not passed and run_result["success"] and actual_output and expected_output:
+        # So sánh chính xác sau khi chuẩn hóa khoảng trắng và dòng
+        passed = (not is_error) and (actual_output == expected_output)
+
+        # Xử lý dung sai làm tròn số thập phân
+        if not passed and (not is_error) and actual_output and expected_output:
             try:
                 if abs(float(actual_output) - float(expected_output)) < 1e-3:
                     passed = True
@@ -280,10 +248,19 @@ async def run_code(
         if passed:
             passed_weight += weight
 
+        if passed:
+            tc_status = "PASS"
+        elif is_tle:
+            tc_status = "TLE"
+        elif is_error:
+            tc_status = "ERROR"
+        else:
+            tc_status = "FAIL"
+
         error_detail = ""
         if not passed:
             analysis = analyze(
-                stderr=run_result.get("stderr", ""),
+                stderr=stderr_str,
                 stdout=actual_output,
                 expected=expected_output,
                 lang=language,
@@ -294,8 +271,8 @@ async def run_code(
                 error_detail += f" [Gợi ý: {analysis['hint_vi']}]"
 
         tc_log = (
-            f"Test #{tc_id}: {'[PASS]' if passed else '[FAIL]'} "
-            f"({run_result['time_ms']}ms, Trọng số: {weight}) - "
+            f"Test #{tc_id}: [{tc_status}] "
+            f"({time_ms}ms, Trọng số: {weight}) - "
             f"Input: '{input_data}' | Expected: '{expected_output}' | Actual: '{actual_output}'"
         )
         if error_detail:
@@ -307,10 +284,13 @@ async def run_code(
         results.append(
             {
                 "test_case_id": tc_id,
+                "status": tc_status,
                 "passed": passed,
+                "is_error": is_error,
+                "is_tle": is_tle,
                 "actual_output": actual_output,
                 "expected_output": expected_output,
-                "time_ms": run_result["time_ms"],
+                "time_ms": time_ms,
                 "error_log": error_detail,
             }
         )
@@ -319,11 +299,22 @@ async def run_code(
     max_score = 10.0
     total_score = round((passed_weight / total_weight * max_score) if total_weight > 0 else 0.0, 2)
     passed_all = (len(results) > 0 and all(r["passed"] for r in results))
+    has_error_or_tle = any(r["is_error"] or r["is_tle"] for r in results)
+
+    # Điều kiện chuyển sang 'Chờ duyệt Video': không có TestCase nào Error/TLE và DiemCode >= 8.0
+    ready_for_video = (len(results) > 0) and (not has_error_or_tle) and (total_score >= 8.0)
+    trang_thai = "Chờ duyệt Video" if ready_for_video else "Chưa đạt — Cần sửa code"
 
     total_time_ms = sum(r["time_ms"] for r in results)
 
-    summary_log = f"\n=== KẾT QUẢ CHẤM: {total_score}/{max_score} điểm | {'ĐẠT 100% TEST CASE (Kích hoạt DF-01)' if passed_all else 'CHƯA ĐẠT 100%'} ==="
-    logs.append(summary_log)
+    if ready_for_video:
+        status_msg = "ĐẠT NGƯỠNG >= 8.0 & KHÔNG ERROR/TLE -> Chờ duyệt Video (DF-01)"
+    elif has_error_or_tle:
+        status_msg = "CHƯA ĐẠT — Có TestCase bị Error hoặc Time Limit Exceeded (> 3000ms)"
+    else:
+        status_msg = f"CHƯA ĐẠT — Điểm {total_score}/{max_score} < 8.0 (Cần sửa code)"
+
+    logs.append(f"\n=== KẾT QUẢ CHẤM: {total_score}/{max_score} điểm | {status_msg} ===")
     full_log_str = "\n".join(logs)
 
     return {
@@ -331,6 +322,11 @@ async def run_code(
         "language": language,
         "results": results,
         "passed_all": passed_all,
+        "ready_for_video": ready_for_video,
+        "qualified": ready_for_video,
+        "has_error_or_tle": has_error_or_tle,
+        "trang_thai": trang_thai,
+        "time_limit_ms": effective_timeout_ms,
         "total_score": total_score,
         "max_score": max_score,
         "total_time_ms": total_time_ms,
