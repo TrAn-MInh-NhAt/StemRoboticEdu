@@ -1,34 +1,290 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const dns = require('dns').promises;
 const multer = require('multer');
+const nodemailer = require('nodemailer');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
+const { generateAccountCode } = require('../utils/accountCode');
+const { getReqUser } = require('../middleware/authMiddleware');
 
 const avatarUploadDir = path.join(__dirname, '../../public/uploads/avatars');
 if (!fs.existsSync(avatarUploadDir)) {
   fs.mkdirSync(avatarUploadDir, { recursive: true });
 }
 
+const cardUploadDir = path.join(__dirname, '../../public/uploads/cards');
+if (!fs.existsSync(cardUploadDir)) {
+  fs.mkdirSync(cardUploadDir, { recursive: true });
+}
+
+const imageFileFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  if (['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) {
+    return cb(null, true);
+  }
+  return cb(new Error('Chỉ hỗ trợ tệp ảnh (.jpg, .jpeg, .png, .webp, .gif)'));
+};
+
 const avatarStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, avatarUploadDir),
   filename: (req, file, cb) => {
     const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
-    const uid = (req.session && req.session.user && req.session.user.MaNguoiDung) || 'user';
+    const u = getReqUser(req);
+    const uid = (u && u.MaNguoiDung) || 'user';
     cb(null, `avatar-${uid}-${Date.now()}${ext}`);
   }
 });
 
-const uploadAvatar = multer({
-  storage: avatarStorage,
-  limits: { fileSize: 3 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) {
-      return cb(null, true);
+const cardStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, cardUploadDir),
+  filename: (req, file, cb) => {
+    const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
+    cb(null, `card-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+  }
+});
+
+const uploadAvatar = multer({ storage: avatarStorage, limits: { fileSize: 3 * 1024 * 1024 }, fileFilter: imageFileFilter });
+const uploadCard = multer({ storage: cardStorage, limits: { fileSize: 3 * 1024 * 1024 }, fileFilter: imageFileFilter });
+
+// Lưu trữ tạm hồ sơ đăng ký chờ xác thực OTP 6 số (hiệu lực 10 phút)
+const pendingRegistrations = new Map();
+
+async function verifyEmailDeliverable(rawEmail) {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return { valid: false, reason: 'Địa chỉ email không đúng định dạng.' };
+  }
+
+  const [localRaw, domain] = email.split('@');
+  const localBase = localRaw.split('+')[0];
+
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    if (localBase.length < 6 || localBase.length > 30 || localBase.includes('..') || !/^[a-z0-9](?:[a-z0-9.]*[a-z0-9])?$/.test(localBase)) {
+      return { valid: false, reason: 'Địa chỉ Gmail không hợp lệ hoặc không tồn tại. Vui lòng nhập Gmail thật có tồn tại.' };
     }
-    return cb(new Error('Chỉ hỗ trợ tệp ảnh (.jpg, .jpeg, .png, .webp, .gif)'));
+  }
+
+  try {
+    const mxRecords = await Promise.race([
+      dns.resolveMx(domain),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('DNS_TIMEOUT')), 2500))
+    ]);
+    if (!Array.isArray(mxRecords) || mxRecords.length === 0) {
+      return { valid: false, reason: `Tên miền email "${domain}" không tồn tại hộp thư. Vui lòng nhập Gmail khác có tồn tại.` };
+    }
+  } catch (err) {
+    if (err.message !== 'DNS_TIMEOUT') {
+      return { valid: false, reason: `Email "${email}" không tồn tại hoặc tên miền không hợp lệ. Vui lòng nhập Gmail khác có tồn tại.` };
+    }
+  }
+
+  return { valid: true, email };
+}
+
+async function sendOtpEmailIfConfigured(toEmail, hoTen, otpCode) {
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS;
+  if (!smtpUser || !smtpPass) {
+    return { sent: false, devMode: true };
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: parseInt(process.env.SMTP_PORT, 10) || 587,
+    secure: (parseInt(process.env.SMTP_PORT, 10) === 465),
+    auth: { user: smtpUser, pass: smtpPass }
+  });
+
+  await transporter.sendMail({
+    from: `"STEM Robotic Edu" <${smtpUser}>`,
+    to: toEmail,
+    subject: `[STEM Robotic Edu] Mã OTP xác nhận đăng ký tài khoản: ${otpCode}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 520px; padding: 20px; border: 2px solid #0B0F19; border-radius: 16px;">
+        <h2 style="color: #5A52FF; margin-top: 0;">Xác Thực Đăng Ký Tài Khoản</h2>
+        <p>Xin chào <strong>${hoTen}</strong>,</p>
+        <p>Mã xác nhận OTP 6 số để hoàn tất tạo tài khoản STEM Robotic Edu của bạn là:</p>
+        <div style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0B0F19; background: #F4F6F8; padding: 14px 20px; text-align: center; border-radius: 10px; margin: 16px 0;">
+          ${otpCode}
+        </div>
+        <p style="font-size: 13px; color: #505F79;">Mã có hiệu lực trong vòng 10 phút. Không chia sẻ mã này cho người khác.</p>
+      </div>
+    `
+  });
+
+  return { sent: true, devMode: false };
+}
+
+// POST /api/auth/register/upload-card - Tải ảnh thẻ học sinh trực tiếp từ máy tính (QLTK.01)
+router.post('/register/upload-card', (req, res) => {
+  uploadCard.single('cardFile')(req, res, (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ success: false, message: uploadErr.message || 'Lỗi tải tệp ảnh thẻ học sinh' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Vui lòng chọn tệp ảnh thẻ học sinh từ máy tính' });
+    }
+    const cardUrl = `/public/uploads/cards/${req.file.filename}`;
+    return res.json({
+      success: true,
+      cardUrl,
+      message: 'Đã tải lên ảnh thẻ học sinh từ máy tính thành công!'
+    });
+  });
+});
+
+// POST /api/auth/register/send-otp - Kiểm tra Gmail & Gửi mã OTP 6 số trước khi xác thực tạo tài khoản (QLTK.01)
+router.post('/register/send-otp', async (req, res) => {
+  const { hoTen, email, matKhau, vaiTro, lop, truongHoc, anhTheHocSinh, autoVerifyCard } = req.body;
+
+  if (!hoTen || !hoTen.trim() || !email || !email.trim() || !matKhau) {
+    return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ họ tên, email và mật khẩu' });
+  }
+
+  if (typeof matKhau !== 'string' || matKhau.length < 6) {
+    return res.status(400).json({ success: false, message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
+  }
+
+  if (vaiTro && vaiTro !== 'Học sinh' && vaiTro !== 'Student') {
+    return res.status(403).json({
+      success: false,
+      message: 'Không thể tự đăng ký vai trò Admin hoặc Giáo viên. Chỉ Admin mới có quyền cấp vai trò này.'
+    });
+  }
+
+  const emailCheck = await verifyEmailDeliverable(email);
+  if (!emailCheck.valid) {
+    return res.status(400).json({ success: false, invalidEmail: true, message: emailCheck.reason });
+  }
+  const cleanEmail = emailCheck.email;
+
+  try {
+    const pool = getPool();
+    const check = await pool.request()
+      .input('email', sql.NVarChar, cleanEmail)
+      .query('SELECT MaNguoiDung FROM NguoiDung WHERE LOWER(Email) = @email');
+
+    if (check.recordset.length > 0) {
+      return res.status(400).json({ success: false, message: 'Email này đã được đăng ký trong hệ thống. Vui lòng dùng Gmail khác.' });
+    }
+
+    const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+    let mailResult = { sent: false, devMode: true };
+    try {
+      mailResult = await sendOtpEmailIfConfigured(cleanEmail, hoTen.trim(), otpCode);
+    } catch (smtpErr) {
+      return res.status(400).json({
+        success: false,
+        invalidEmail: true,
+        message: `Không thể gửi mã OTP tới Gmail "${cleanEmail}" (${smtpErr.message}). Vui lòng kiểm tra và nhập Gmail khác có tồn tại.`
+      });
+    }
+
+    const pendingRecord = {
+      hoTen: hoTen.trim(),
+      email: cleanEmail,
+      matKhau,
+      lop: lop || '10/1',
+      truongHoc: truongHoc || 'THPT Chuyên STEM',
+      anhTheHocSinh: anhTheHocSinh || '/images/cards/default_student_card.png',
+      autoVerifyCard: (autoVerifyCard !== false && autoVerifyCard !== 'false'),
+      otpCode,
+      expiresAt: Date.now() + 10 * 60 * 1000
+    };
+    pendingRegistrations.set(cleanEmail, pendingRecord);
+    if (req.session) req.session.pendingRegister = pendingRecord;
+
+    return res.json({
+      success: true,
+      email: cleanEmail,
+      emailSent: mailResult.sent,
+      devMode: mailResult.devMode,
+      demoOtp: mailResult.devMode ? otpCode : undefined,
+      message: mailResult.sent
+        ? `Mã xác nhận OTP 6 số đã được gửi tới Gmail ${cleanEmail}. Vui lòng kiểm tra hộp thư để nhập mã xác thực!`
+        : `Hệ thống đã khởi tạo mã OTP 6 số gửi tới ${cleanEmail} (Chế độ SMTP cục bộ — mã OTP hiển thị trên màn hình xác thực).`
+    });
+  } catch (err) {
+    console.error('Lỗi gửi OTP đăng ký QLTK.01:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi kiểm tra Gmail & gửi mã OTP: ' + err.message });
+  }
+});
+
+// POST /api/auth/register/verify-otp - Xác thực OTP 6 số và tạo tài khoản Học sinh (QLTK.01)
+router.post('/register/verify-otp', async (req, res) => {
+  const { email, otpCode } = req.body;
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanOtp = String(otpCode || '').trim();
+
+  if (!cleanEmail || !cleanOtp) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ Email và mã OTP 6 số' });
+  }
+
+  const pending = pendingRegistrations.get(cleanEmail) || (req.session && req.session.pendingRegister && req.session.pendingRegister.email === cleanEmail ? req.session.pendingRegister : null);
+  if (!pending) {
+    return res.status(400).json({ success: false, message: 'Không tìm thấy yêu cầu đăng ký cho email này. Vui lòng thực hiện đăng ký lại.' });
+  }
+
+  if (Date.now() > pending.expiresAt) {
+    pendingRegistrations.delete(cleanEmail);
+    return res.status(400).json({ success: false, message: 'Mã OTP đã hết hạn (quá 10 phút). Vui lòng gửi lại mã mới.' });
+  }
+
+  if (cleanOtp !== pending.otpCode) {
+    return res.status(400).json({ success: false, message: 'Mã OTP 6 số không chính xác. Vui lòng kiểm tra lại.' });
+  }
+
+  try {
+    const pool = getPool();
+    const check = await pool.request()
+      .input('email', sql.NVarChar, cleanEmail)
+      .query('SELECT MaNguoiDung FROM NguoiDung WHERE LOWER(Email) = @email');
+
+    if (check.recordset.length > 0) {
+      pendingRegistrations.delete(cleanEmail);
+      return res.status(400).json({ success: false, message: 'Email này đã được đăng ký trong hệ thống.' });
+    }
+
+    const userStatus = pending.autoVerifyCard ? 'Đang hoạt động' : 'Chờ duyệt';
+    const cardStatus = pending.autoVerifyCard ? 'Đã xác thực' : 'Chờ duyệt thẻ';
+    const hashedPassword = await bcrypt.hash(pending.matKhau, 10);
+    const studentCode = await generateAccountCode(pool, 'Học sinh');
+
+    const ins = await pool.request()
+      .input('hoTen', sql.NVarChar, pending.hoTen)
+      .input('email', sql.NVarChar, cleanEmail)
+      .input('matKhau', sql.VarChar(255), hashedPassword)
+      .input('vaiTro', sql.NVarChar, 'Học sinh')
+      .input('lop', sql.NVarChar, pending.lop)
+      .input('truongHoc', sql.NVarChar, pending.truongHoc)
+      .input('anhThe', sql.VarChar, pending.anhTheHocSinh)
+      .input('xacThuc', sql.NVarChar, cardStatus)
+      .input('trangThai', sql.NVarChar, userStatus)
+      .input('maDinhDanh', sql.VarChar(50), studentCode)
+      .query(`
+        INSERT INTO NguoiDung (HoTen, Email, MatKhau, VaiTro, Lop, TruongHoc, AnhTheHocSinh, TrangThaiXacThucThe, TrangThai, MaDinhDanhHS)
+        OUTPUT INSERTED.MaNguoiDung, INSERTED.HoTen, INSERTED.Email, INSERTED.VaiTro, INSERTED.Lop, INSERTED.MaDinhDanhHS, INSERTED.TrangThai
+        VALUES (@hoTen, @email, @matKhau, @vaiTro, @lop, @truongHoc, @anhThe, @xacThuc, @trangThai, @maDinhDanh)
+      `);
+
+    pendingRegistrations.delete(cleanEmail);
+    if (req.session) delete req.session.pendingRegister;
+
+    return res.status(201).json({
+      success: true,
+      autoApproved: pending.autoVerifyCard,
+      message: pending.autoVerifyCard
+        ? `Xác thực OTP thành công! Tài khoản Lớp ${pending.lop} (${studentCode}) đã được tạo và kích hoạt.`
+        : `Xác thực OTP thành công! Hồ sơ (${studentCode}) đã được gửi tới Giáo viên chủ nhiệm xét duyệt thẻ.`,
+      user: ins.recordset[0]
+    });
+  } catch (err) {
+    console.error('Lỗi xác thực OTP đăng ký:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi tạo tài khoản: ' + err.message });
   }
 });
 
@@ -99,7 +355,7 @@ router.post('/register', async (req, res) => {
       `);
 
     const newUserId = ins.recordset[0].MaNguoiDung;
-    const studentCode = `HS10-01-${String(newUserId).padStart(3, '0')}`;
+    const studentCode = await generateAccountCode(pool, 'Học sinh');
     await pool.request()
       .input('id', sql.Int, newUserId)
       .input('code', sql.VarChar, studentCode)
@@ -139,7 +395,7 @@ router.post('/login', async (req, res) => {
     const result = await pool.request()
       .input('email', sql.NVarChar, email)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai
+        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai, MaDinhDanhHS
         FROM NguoiDung
         WHERE Email = @email
       `);
@@ -189,15 +445,19 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    // Lưu session
-    req.session.user = {
+    // Lưu session tách biệt theo từng vai trò (hỗ trợ mở đa tab Admin / GV / HS cùng lúc)
+    const sessionUserObj = {
       MaNguoiDung: user.MaNguoiDung,
       HoTen: user.HoTen,
       Email: user.Email,
       VaiTro: user.VaiTro,
       AnhDaiDien: user.AnhDaiDien || null,
-      SoDienThoai: user.SoDienThoai || null
+      SoDienThoai: user.SoDienThoai || null,
+      MaDinhDanhHS: user.MaDinhDanhHS || null
     };
+    if (!req.session.roleUsers) req.session.roleUsers = {};
+    req.session.roleUsers[user.VaiTro] = sessionUserObj;
+    req.session.user = sessionUserObj;
 
     return res.json({
       success: true,
@@ -205,7 +465,8 @@ router.post('/login', async (req, res) => {
         MaNguoiDung: user.MaNguoiDung,
         HoTen: user.HoTen,
         VaiTro: user.VaiTro,
-        AnhDaiDien: user.AnhDaiDien || null
+        AnhDaiDien: user.AnhDaiDien || null,
+        MaDinhDanhHS: user.MaDinhDanhHS || null
       }
     });
   } catch (err) {
@@ -328,11 +589,7 @@ router.post('/reset-password', async (req, res) => {
 
 // POST /api/auth/profile/avatar - Tải trực tiếp ảnh đại diện từ máy lên server (QTHT.02)
 router.post('/profile/avatar', (req, res) => {
-  const user = (req.session && req.session.user)
-    ? req.session.user
-    : (process.env.NODE_ENV !== 'production' && req.headers['x-user-id']
-      ? { MaNguoiDung: parseInt(req.headers['x-user-id'], 10) }
-      : null);
+  const user = getReqUser(req);
 
   if (!user) {
     return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để tải ảnh đại diện' });
@@ -354,8 +611,13 @@ router.post('/profile/avatar', (req, res) => {
         .input('anhDaiDien', sql.VarChar(255), avatarUrl)
         .query('UPDATE NguoiDung SET AnhDaiDien = @anhDaiDien WHERE MaNguoiDung = @id');
 
-      if (req.session && req.session.user) {
-        req.session.user.AnhDaiDien = avatarUrl;
+      if (req.session) {
+        if (req.session.user && req.session.user.MaNguoiDung === user.MaNguoiDung) {
+          req.session.user.AnhDaiDien = avatarUrl;
+        }
+        if (req.session.roleUsers && user.VaiTro && req.session.roleUsers[user.VaiTro]) {
+          req.session.roleUsers[user.VaiTro].AnhDaiDien = avatarUrl;
+        }
       }
 
       return res.json({
@@ -372,11 +634,7 @@ router.post('/profile/avatar', (req, res) => {
 
 // POST /api/auth/profile - Cập nhật thông tin cá nhân và đồng bộ Session
 router.post('/profile', async (req, res) => {
-  const user = (req.session && req.session.user)
-    ? req.session.user
-    : (process.env.NODE_ENV !== 'production' && req.headers['x-user-id']
-      ? { MaNguoiDung: parseInt(req.headers['x-user-id'], 10) }
-      : null);
+  const user = getReqUser(req);
 
   if (!user) {
     return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để thực hiện thao tác này' });
@@ -457,18 +715,26 @@ router.post('/profile', async (req, res) => {
     }
 
     // ĐỒNG BỘ LẠI SESSION NẾU CÓ
-    if (req.session && req.session.user) {
-      req.session.user.HoTen = hoTen.trim();
-      req.session.user.SoDienThoai = soDienThoai ? soDienThoai.trim() : null;
-      req.session.user.AnhDaiDien = anhDaiDien ? anhDaiDien.trim() : null;
+    if (req.session) {
+      if (req.session.user && req.session.user.MaNguoiDung === userId) {
+        req.session.user.HoTen = hoTen.trim();
+        req.session.user.SoDienThoai = soDienThoai ? soDienThoai.trim() : null;
+        req.session.user.AnhDaiDien = anhDaiDien ? anhDaiDien.trim() : null;
+      }
+      if (req.session.roleUsers && user.VaiTro && req.session.roleUsers[user.VaiTro]) {
+        req.session.roleUsers[user.VaiTro].HoTen = hoTen.trim();
+        req.session.roleUsers[user.VaiTro].SoDienThoai = soDienThoai ? soDienThoai.trim() : null;
+        req.session.roleUsers[user.VaiTro].AnhDaiDien = anhDaiDien ? anhDaiDien.trim() : null;
+      }
     }
 
     return res.json({
       success: true,
       message: 'Cập nhật hồ sơ cá nhân thành công!',
-      user: (req.session && req.session.user) ? req.session.user : {
+      user: {
         MaNguoiDung: userId,
         HoTen: hoTen.trim(),
+        VaiTro: user.VaiTro,
         SoDienThoai: soDienThoai ? soDienThoai.trim() : null,
         AnhDaiDien: anhDaiDien ? anhDaiDien.trim() : null
       }

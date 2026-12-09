@@ -34,8 +34,11 @@ function containsProhibitedKeywords(text) {
   return PROHIBITED_KEYWORDS.some(kw => lower.includes(kw));
 }
 
-// Helper lấy MaNguoiDung từ session hoặc header (dev)
+// Helper lấy MaNguoiDung từ activeUser (theo tab), session hoặc header (dev)
 function getUserId(req) {
+  if (req.activeUser && req.activeUser.MaNguoiDung) {
+    return parseInt(req.activeUser.MaNguoiDung, 10);
+  }
   if (req.session && req.session.user) {
     return parseInt(req.session.user.MaNguoiDung, 10);
   }
@@ -45,7 +48,7 @@ function getUserId(req) {
   return null;
 }
 
-// 1. GET /api/community/posts hoặc /api/thaoluan - Danh sách bài viết & Thảo luận (Đẩy bài mới lên đầu)
+// 1. GET /api/community/posts hoặc /api/thaoluan - Danh sách bài viết & Thảo luận (Sắp xếp giảm dần theo lượt thích)
 const getPostsHandler = async (req, res) => {
   try {
     const pool = getPool();
@@ -63,8 +66,9 @@ const getPostsHandler = async (req, res) => {
       SELECT 
         ndc.MaNoiDung, ndc.MaNoiDung AS MaThaoLuan, ndc.MaNguoiDung, ndc.MaDuAn, ndc.MaBaiNop,
         ndc.TieuDe, ndc.NoiDung, ndc.LoaiNoiDung, 
-        ISNULL(ndc.LuotThich, ndc.SoLuotBinhChon) AS LuotThich,
-        ndc.SoLuotBinhChon, ndc.TrangThai, 
+        (CASE WHEN ISNULL(ndc.LuotThich, 0) >= ISNULL(ndc.SoLuotBinhChon, 0) THEN ISNULL(ndc.LuotThich, 0) ELSE ISNULL(ndc.SoLuotBinhChon, 0) END) AS LuotThich,
+        (CASE WHEN ISNULL(ndc.LuotThich, 0) >= ISNULL(ndc.SoLuotBinhChon, 0) THEN ISNULL(ndc.LuotThich, 0) ELSE ISNULL(ndc.SoLuotBinhChon, 0) END) AS SoLuotBinhChon,
+        ndc.TrangThai, 
         ndc.NgayDang, ndc.NgayDang AS NgayTao,
         nd.HoTen AS TenTacGia, nd.VaiTro AS VaiTroTacGia, nd.Email AS EmailTacGia,
         da.TenDuAn,
@@ -75,12 +79,12 @@ const getPostsHandler = async (req, res) => {
       LEFT JOIN DuAnBaiTap da ON ndc.MaDuAn = da.MaDuAn
       LEFT JOIN BaiNop bn ON ndc.MaBaiNop = bn.MaBaiNop
       WHERE ndc.TrangThai IN (N'Đã duyệt', N'Đã giải quyết')
-      ORDER BY ndc.NgayDang DESC, ndc.MaNoiDung DESC
+      ORDER BY (CASE WHEN ISNULL(ndc.LuotThich, 0) >= ISNULL(ndc.SoLuotBinhChon, 0) THEN ISNULL(ndc.LuotThich, 0) ELSE ISNULL(ndc.SoLuotBinhChon, 0) END) DESC, ndc.NgayDang DESC, ndc.MaNoiDung DESC
     `);
 
     // Thực thi luồng DF-03: Tự động gắn cờ Top Trending cho các chủ đề có lượt thích/bình chọn cao
     const posts = result.recordset.map((p) => {
-      const likes = p.LuotThich || p.SoLuotBinhChon || 0;
+      const likes = Math.max(parseInt(p.LuotThich, 10) || 0, parseInt(p.SoLuotBinhChon, 10) || 0);
       const isTopTrending = (likes >= 20);
       return {
         ...p,
@@ -203,8 +207,8 @@ const likePostHandler = async (req, res) => {
         .input('id', sql.Int, postId)
         .query(`
           UPDATE NoiDungCongDong
-          SET LuotThich = CASE WHEN ISNULL(LuotThich, 0) > 0 THEN ISNULL(LuotThich, 0) - 1 ELSE 0 END,
-              SoLuotBinhChon = CASE WHEN ISNULL(SoLuotBinhChon, 0) > 0 THEN ISNULL(SoLuotBinhChon, 0) - 1 ELSE 0 END
+          SET LuotThich = CASE WHEN ISNULL(LuotThich, 0) > 0 THEN ISNULL(LuotThich, 0) - 1 ELSE (CASE WHEN ISNULL(SoLuotBinhChon, 0) > 0 THEN ISNULL(SoLuotBinhChon, 0) - 1 ELSE 0 END) END,
+              SoLuotBinhChon = CASE WHEN ISNULL(SoLuotBinhChon, 0) > 0 THEN ISNULL(SoLuotBinhChon, 0) - 1 ELSE (CASE WHEN ISNULL(LuotThich, 0) > 0 THEN ISNULL(LuotThich, 0) - 1 ELSE 0 END) END
           OUTPUT INSERTED.LuotThich, INSERTED.SoLuotBinhChon
           WHERE MaNoiDung = @id
         `);
@@ -230,8 +234,8 @@ const likePostHandler = async (req, res) => {
       .input('id', sql.Int, postId)
       .query(`
         UPDATE NoiDungCongDong
-        SET LuotThich = ISNULL(LuotThich, 0) + 1,
-            SoLuotBinhChon = ISNULL(SoLuotBinhChon, 0) + 1
+        SET LuotThich = (CASE WHEN ISNULL(LuotThich, 0) >= ISNULL(SoLuotBinhChon, 0) THEN ISNULL(LuotThich, 0) ELSE ISNULL(SoLuotBinhChon, 0) END) + 1,
+            SoLuotBinhChon = (CASE WHEN ISNULL(LuotThich, 0) >= ISNULL(SoLuotBinhChon, 0) THEN ISNULL(LuotThich, 0) ELSE ISNULL(SoLuotBinhChon, 0) END) + 1
         OUTPUT INSERTED.LuotThich, INSERTED.SoLuotBinhChon
         WHERE MaNoiDung = @id
       `);
@@ -424,19 +428,35 @@ function toYoutubeDirect(url, defaultId = 'fJWR7dBuc18') {
   return `https://www.youtube.com/watch?v=${id}`;
 }
 
-// 4. GET /api/community/wall-of-fame - Bảng vinh danh dự án xuất sắc (TTCĐ.02)
+// 4. GET /api/community/wall-of-fame - Bảng vinh danh dự án xuất sắc (TTCĐ.02 - sắp xếp giảm dần theo lượt thích)
 router.get('/wall-of-fame', async (req, res) => {
   try {
     const pool = getPool();
+    const userId = getUserId(req);
+    let votedSet = new Set();
+    if (userId) {
+      await ensureBinhChonTable(pool);
+      const voteRes = await pool.request()
+        .input('uid', sql.Int, userId)
+        .query('SELECT MaNoiDung FROM BinhChon WHERE MaNguoiDung = @uid');
+      votedSet = new Set(voteRes.recordset.map(r => r.MaNoiDung));
+    }
+
     const result = await pool.request().query(`
       WITH RankedFame AS (
         SELECT 
           bn.MaBaiNop, bn.VideoVanHanh, bn.ThoiGianNop,
-          nd.MaNguoiDung, nd.HoTen AS TenHocSinh, nd.Email, nd.Lop, nd.TruongHoc,
+          nd.MaNguoiDung, nd.HoTen AS TenHocSinh, nd.Email, nd.Lop, nd.TruongHoc, nd.MaDinhDanhHS,
           da.TenDuAn, da.CapDo,
           kq.TongDiem, kq.DiemCode, kq.KetQuaVideo, kq.NhanXet,
           (
-            SELECT TOP 1 ndc.SoLuotBinhChon 
+            SELECT TOP 1 ndc.MaNoiDung 
+            FROM NoiDungCongDong ndc 
+            WHERE ndc.MaBaiNop = bn.MaBaiNop 
+            ORDER BY ndc.SoLuotBinhChon DESC
+          ) AS MaNoiDung,
+          (
+            SELECT TOP 1 (CASE WHEN ISNULL(ndc.LuotThich, 0) >= ISNULL(ndc.SoLuotBinhChon, 0) THEN ISNULL(ndc.LuotThich, 0) ELSE ISNULL(ndc.SoLuotBinhChon, 0) END)
             FROM NoiDungCongDong ndc 
             WHERE ndc.MaBaiNop = bn.MaBaiNop 
             ORDER BY ndc.SoLuotBinhChon DESC
@@ -468,11 +488,11 @@ router.get('/wall-of-fame', async (req, res) => {
           AND (kq.KetQuaVideo = N'Đạt' OR kq.TongDiem >= 8.0)
       )
       SELECT TOP 6 * FROM RankedFame WHERE rn = 1
-      ORDER BY TongDiem DESC, DiemCode DESC, MaBaiNop DESC
+      ORDER BY ISNULL(SoLuotBinhChon, 0) DESC, TongDiem DESC, DiemCode DESC, MaBaiNop DESC
     `);
 
     // Gắn cấp độ danh hiệu & tiến trình hoàn thành cho từng học sinh
-    const wallOfFame = result.recordset.map((item, idx) => {
+    const wallOfFame = result.recordset.map((item) => {
       const soDuAnHoanThanh = item.SoDuAnHoanThanh || 1;
       const tongSoDuAn = item.TongSoDuAn || 5;
       const tienTrinhPhanTram = Math.min(100, Math.round((soDuAnHoanThanh / Math.max(1, tongSoDuAn)) * 100));
@@ -488,9 +508,14 @@ router.get('/wall-of-fame', async (req, res) => {
         danhHieu = 'Lập Trình Viên Khởi Sắc';
       }
 
+      const likes = parseInt(item.SoLuotBinhChon, 10) || 0;
       const ytId = extractYoutubeId(item.VideoVanHanh) || 'fJWR7dBuc18';
       return {
         ...item,
+        LuotThich: likes,
+        SoLuotBinhChon: likes,
+        DaBinhChon: item.MaNoiDung ? votedSet.has(item.MaNoiDung) : false,
+        LaTacGia: userId ? (parseInt(item.MaNguoiDung, 10) === userId) : false,
         Lop: item.Lop || '10/1',
         TruongHoc: item.TruongHoc || 'THPT Chuyên STEM',
         DanhHieu: danhHieu,

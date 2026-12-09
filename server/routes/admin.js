@@ -2,14 +2,14 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
+const { generateAccountCode } = require('../utils/accountCode');
+const { getReqUser } = require('../middleware/authMiddleware');
 
-// Middleware xác thực quyền Admin
+// Middleware xác thực quyền Admin (hỗ trợ multi-role session theo tab x-tab-role)
 function requireAdmin(req, res, next) {
-  if (req.session && req.session.user && req.session.user.VaiTro === 'Admin') {
-    return next();
-  }
-  // Cho phép header test nếu có x-admin-role trong môi trường dev / automation test
-  if (process.env.NODE_ENV !== 'production' && req.headers['x-admin-role'] === 'Admin') {
+  const activeUser = getReqUser(req, ['Admin']);
+  if (activeUser && activeUser.VaiTro === 'Admin') {
+    req.activeUser = activeUser;
     return next();
   }
   return res.status(403).json({ success: false, message: 'Quyền truy cập bị từ chối: Yêu cầu vai trò Admin.' });
@@ -68,7 +68,7 @@ router.get('/users', requireAdmin, async (req, res) => {
     const result = await pool.request().query(`
       SELECT 
         nd.MaNguoiDung, nd.HoTen, nd.Email, nd.VaiTro, nd.Lop, nd.TruongHoc, 
-        nd.TrangThaiXacThucThe, nd.TrangThai, nd.NgayTao,
+        nd.MaDinhDanhHS, nd.TrangThaiXacThucThe, nd.TrangThai, nd.NgayTao,
         (SELECT COUNT(*) FROM BaiNop bn WHERE bn.MaNguoiDung = nd.MaNguoiDung) AS SoBaiNop
       FROM NguoiDung nd
       ORDER BY nd.MaNguoiDung ASC
@@ -101,7 +101,10 @@ router.post('/users', requireAdmin, async (req, res) => {
     return res.status(400).json({ success: false, message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
   }
 
-  const validRoles = ['Học sinh', 'Giáo viên', 'Admin'];
+  const validRoles = ['Học sinh', 'Giáo viên'];
+  if (vaiTro && !validRoles.includes(vaiTro)) {
+    return res.status(400).json({ success: false, message: 'Không cho phép tạo hoặc phân quyền vai trò Admin. Chỉ chấp nhận: Học sinh hoặc Giáo viên.' });
+  }
   const assignedRole = validRoles.includes(vaiTro) ? vaiTro : 'Học sinh';
 
   try {
@@ -114,6 +117,7 @@ router.post('/users', requireAdmin, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Email này đã tồn tại trong hệ thống' });
     }
 
+    const accountCode = await generateAccountCode(pool, assignedRole);
     const hashed = await bcrypt.hash(matKhau, 10);
     const ins = await pool.request()
       .input('hoTen', sql.NVarChar, hoTen.trim())
@@ -121,15 +125,16 @@ router.post('/users', requireAdmin, async (req, res) => {
       .input('matKhau', sql.VarChar(255), hashed)
       .input('vaiTro', sql.NVarChar, assignedRole)
       .input('lop', sql.NVarChar, assignedRole === 'Học sinh' ? (lop || '10/1') : null)
+      .input('maDinhDanh', sql.VarChar(50), accountCode)
       .query(`
-        INSERT INTO NguoiDung (HoTen, Email, MatKhau, VaiTro, Lop, TrangThai, TrangThaiXacThucThe)
-        OUTPUT INSERTED.MaNguoiDung, INSERTED.HoTen, INSERTED.Email, INSERTED.VaiTro, INSERTED.Lop, INSERTED.TrangThai
-        VALUES (@hoTen, @email, @matKhau, @vaiTro, @lop, N'Đang hoạt động', N'Đã duyệt')
+        INSERT INTO NguoiDung (HoTen, Email, MatKhau, VaiTro, Lop, MaDinhDanhHS, TrangThai, TrangThaiXacThucThe)
+        OUTPUT INSERTED.MaNguoiDung, INSERTED.HoTen, INSERTED.Email, INSERTED.VaiTro, INSERTED.Lop, INSERTED.MaDinhDanhHS, INSERTED.TrangThai
+        VALUES (@hoTen, @email, @matKhau, @vaiTro, @lop, @maDinhDanh, N'Đang hoạt động', N'Đã xác thực')
       `);
 
     return res.status(201).json({
       success: true,
-      message: `Đã tạo tài khoản ${assignedRole} "${hoTen.trim()}" thành công!`,
+      message: `Đã tạo tài khoản ${assignedRole} "${hoTen.trim()}" (Mã: ${accountCode}) thành công!`,
       user: ins.recordset[0]
     });
   } catch (err) {
@@ -192,9 +197,9 @@ router.post('/users/:id/role', requireAdmin, async (req, res) => {
     return res.status(400).json({ success: false, message: 'Mã người dùng không hợp lệ' });
   }
 
-  const validRoles = ['Học sinh', 'Giáo viên', 'Admin'];
+  const validRoles = ['Học sinh', 'Giáo viên'];
   if (!validRoles.includes(vaiTro)) {
-    return res.status(400).json({ success: false, message: 'Vai trò không hợp lệ. Chỉ chấp nhận: Học sinh, Giáo viên, Admin' });
+    return res.status(400).json({ success: false, message: 'Vai trò không hợp lệ. Chỉ chấp nhận phân quyền: Học sinh hoặc Giáo viên.' });
   }
 
   if (userId === 1) {
@@ -203,15 +208,45 @@ router.post('/users/:id/role', requireAdmin, async (req, res) => {
 
   try {
     const pool = getPool();
+    const curRes = await pool.request()
+      .input('id', sql.Int, userId)
+      .query('SELECT MaNguoiDung, VaiTro, MaDinhDanhHS, Lop FROM NguoiDung WHERE MaNguoiDung = @id');
+
+    if (curRes.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
+    }
+    const currentUser = curRes.recordset[0];
+    if (currentUser.VaiTro === 'Admin') {
+      return res.status(400).json({ success: false, message: 'Không thể hạ quyền tài khoản Quản trị viên.' });
+    }
+
+    let newCode = currentUser.MaDinhDanhHS;
+    const needNewCode =
+      (vaiTro === 'Giáo viên' && !/^GV\.\d{2,}$/i.test(String(newCode || ''))) ||
+      (vaiTro === 'Học sinh' && !/^HS\.\d{5}$/.test(String(newCode || '')));
+
+    if (needNewCode || currentUser.VaiTro !== vaiTro) {
+      newCode = await generateAccountCode(pool, vaiTro);
+    }
+
     await pool.request()
       .input('id', sql.Int, userId)
       .input('vaiTro', sql.NVarChar, vaiTro)
-      .query('UPDATE NguoiDung SET VaiTro = @vaiTro WHERE MaNguoiDung = @id');
+      .input('maDinhDanh', sql.VarChar(50), newCode)
+      .input('lop', sql.NVarChar, vaiTro === 'Học sinh' ? (currentUser.Lop || '10/1') : null)
+      .query(`
+        UPDATE NguoiDung
+        SET VaiTro = @vaiTro,
+            MaDinhDanhHS = @maDinhDanh,
+            Lop = @lop
+        WHERE MaNguoiDung = @id
+      `);
 
     return res.json({
       success: true,
-      message: `Đã cập nhật vai trò người dùng #${userId} thành "${vaiTro}" thành công!`,
-      vaiTro
+      message: `Đã cập nhật vai trò người dùng thành "${vaiTro}" (Mã mới: ${newCode}) thành công!`,
+      vaiTro,
+      maDinhDanh: newCode
     });
   } catch (err) {
     console.error('Lỗi đổi vai trò QTHT.01:', err.message);

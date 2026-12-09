@@ -45,6 +45,9 @@ const QUIZ_ANSWER_KEY = [
 ];
 
 function getUserId(req) {
+  if (req.activeUser && req.activeUser.MaNguoiDung) {
+    return req.activeUser.MaNguoiDung;
+  }
   if (req.session && req.session.user) {
     return req.session.user.MaNguoiDung;
   }
@@ -156,8 +159,10 @@ router.get('/list', isLoggedIn, async (req, res) => {
     const exams = examsRes.recordset.map((ex) => {
       const sub = subMap.get(ex.MaBaiThi) || null;
       const maxSw = ex.SoLanChuyenTab || 3;
-      const isLockedByTab = sub && (String(sub.TrangThaiBaiNop || '').toLowerCase().includes('khóa') || (sub.SoLanChuyenTabHS || 0) > maxSw);
-      const isSubmitted = sub && (String(sub.TrangThaiBaiNop || '').includes('Đã nộp') || String(sub.TrangThaiBaiNop || '').includes('Đã chốt') || sub.TongDiem !== null);
+      const subStatus = String(sub?.TrangThaiBaiNop || '');
+      const isReopened = subStatus === 'Cho phép thi lại';
+      const isLockedByTab = !isReopened && sub && (subStatus.toLowerCase().includes('khóa') || (sub.SoLanChuyenTabHS || 0) > maxSw);
+      const isSubmitted = !isReopened && sub && (subStatus.includes('Đã nộp') || subStatus.includes('Đã chốt') || sub.TongDiem !== null);
       const inTimeWindow = (!ex.ThoiGianBatDau || now >= new Date(ex.ThoiGianBatDau)) &&
                            (!ex.ThoiGianKetThuc || now <= new Date(ex.ThoiGianKetThuc));
 
@@ -179,7 +184,7 @@ router.get('/list', isLoggedIn, async (req, res) => {
         blockReason = now < new Date(ex.ThoiGianBatDau) ? 'Chưa tới thời gian bắt đầu' : 'Đã quá thời gian kết thúc';
       } else {
         canEnter = true;
-        statusLabel = sub ? 'Đang làm bài' : 'Đang mở';
+        statusLabel = isReopened ? 'Được phép thi lại' : (sub ? 'Đang làm bài' : 'Đang mở');
       }
 
       return {
@@ -347,7 +352,7 @@ router.get('/teacher/submissions', isTeacherOrAdmin, async (req, res) => {
     const resSubs = await request.query(`
       SELECT bn.MaBaiNop, bn.MaBaiThi, bn.MaNguoiDung, bn.SoLanChuyenTabHS, bn.TrangThai AS TrangThaiBaiNop, bn.ThoiGianNop,
              bt.TenBaiThi, bt.SoLanChuyenTab AS GioiHanChuyenTab,
-             nd.HoTen, nd.Email, nd.Lop,
+             nd.HoTen, nd.Email, nd.Lop, nd.MaDinhDanhHS,
              kq.DiemCode, kq.TongDiem, kq.KetQuaCode, kq.NhanXet
       FROM BaiNop bn
       JOIN BaiThi bt ON bn.MaBaiThi = bt.MaBaiThi
@@ -360,14 +365,68 @@ router.get('/teacher/submissions', isTeacherOrAdmin, async (req, res) => {
     const submissions = resSubs.recordset.map((row) => {
       const limit = row.GioiHanChuyenTab || 3;
       const switches = row.SoLanChuyenTabHS || 0;
-      const isViolationDF06 = switches > limit || String(row.TrangThaiBaiNop || '').toLowerCase().includes('khóa');
-      return { ...row, isViolationDF06 };
+      const statusLower = String(row.TrangThaiBaiNop || '').toLowerCase();
+      const isViolationDF06 = switches > limit || statusLower.includes('khóa');
+      return {
+        ...row,
+        isViolationDF06,
+        canReopen: Boolean(isViolationDF06)
+      };
     });
 
     return res.json({ success: true, submissions });
   } catch (err) {
     console.error('Lỗi tải danh sách bài thi học sinh:', err);
     return res.status(500).json({ success: false, message: 'Lỗi server khi tải danh sách bài thi học sinh' });
+  }
+});
+
+// Giáo viên mở khóa / cho phép học sinh bị khóa DF-06 thi lại
+router.post('/teacher/submissions/:id/reopen', isTeacherOrAdmin, async (req, res) => {
+  try {
+    const pool = getPool();
+    const maBaiNop = parseInt(req.params.id, 10);
+    if (!maBaiNop) {
+      return res.status(400).json({ success: false, message: 'Mã bài thi học sinh không hợp lệ.' });
+    }
+
+    const checkRes = await pool.request()
+      .input('maBaiNop', sql.Int, maBaiNop)
+      .query(`
+        SELECT bn.MaBaiNop, bn.MaBaiThi, bn.MaNguoiDung, bn.TrangThai, nd.HoTen
+        FROM BaiNop bn
+        JOIN NguoiDung nd ON bn.MaNguoiDung = nd.MaNguoiDung
+        WHERE bn.MaBaiNop = @maBaiNop AND bn.MaBaiThi IS NOT NULL
+      `);
+
+    if (checkRes.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy bài thi của học sinh cần mở khóa.' });
+    }
+
+    const row = checkRes.recordset[0];
+
+    await pool.request()
+      .input('maBaiNop', sql.Int, maBaiNop)
+      .query(`DELETE FROM KetQuaDiem WHERE MaBaiNop = @maBaiNop`);
+
+    await pool.request()
+      .input('maBaiNop', sql.Int, maBaiNop)
+      .query(`
+        UPDATE BaiNop
+        SET SoLanChuyenTabHS = 0,
+            TrangThai = N'Cho phép thi lại',
+            ThoiGianNop = GETDATE()
+        WHERE MaBaiNop = @maBaiNop
+      `);
+
+    return res.json({
+      success: true,
+      maBaiNop,
+      message: `Đã mở khóa DF-06 và cho phép học sinh ${row.HoTen} thi lại!`
+    });
+  } catch (err) {
+    console.error('Lỗi mở khóa thi lại DF-06:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi mở khóa cho phép thi lại.' });
   }
 });
 
@@ -413,6 +472,19 @@ router.post('/start', isLoggedIn, async (req, res) => {
     let submission;
     if (subRes.recordset.length > 0) {
       submission = subRes.recordset[0];
+      if (submission.TrangThai === 'Cho phép thi lại') {
+        const resetRes = await pool.request()
+          .input('maBaiNop', sql.Int, submission.MaBaiNop)
+          .query(`
+            UPDATE BaiNop
+            SET SoLanChuyenTabHS = 0, TrangThai = N'Đang làm bài'
+            OUTPUT INSERTED.MaBaiNop, INSERTED.SoLanChuyenTabHS, INSERTED.TrangThai, INSERTED.MaNguon
+            WHERE MaBaiNop = @maBaiNop
+          `);
+        if (resetRes.recordset.length > 0) {
+          submission = resetRes.recordset[0];
+        }
+      }
     } else {
       // Khởi tạo bài nộp thi mới
       const insertRes = await pool.request()
@@ -428,10 +500,11 @@ router.post('/start', isLoggedIn, async (req, res) => {
       submission = insertRes.recordset[0];
     }
 
+    const maxSwLimit = examInfo.SoLanChuyenTab || 3;
     return res.json({
       success: true,
       submission,
-      isLocked: submission.TrangThai.includes('khóa') || submission.SoLanChuyenTabHS > 3
+      isLocked: String(submission.TrangThai || '').toLowerCase().includes('khóa') || (submission.SoLanChuyenTabHS || 0) > maxSwLimit
     });
   } catch (err) {
     console.error('Lỗi bắt đầu thi:', err);

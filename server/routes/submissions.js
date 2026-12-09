@@ -38,8 +38,11 @@ const upload = multer({
   }
 });
 
-// Helper lấy MaNguoiDung từ session hoặc request body/headers
+// Helper lấy MaNguoiDung từ activeUser (theo tab), session hoặc request body/headers
 function getStudentId(req) {
+  if (req.activeUser && req.activeUser.MaNguoiDung) {
+    return req.activeUser.MaNguoiDung;
+  }
   if (req.session && req.session.user) {
     return req.session.user.MaNguoiDung;
   }
@@ -47,6 +50,9 @@ function getStudentId(req) {
 }
 
 function getTeacherId(req) {
+  if (req.activeUser && (req.activeUser.VaiTro === 'Giáo viên' || req.activeUser.VaiTro === 'Admin')) {
+    return req.activeUser.MaNguoiDung;
+  }
   if (req.session && req.session.user && req.session.user.VaiTro === 'Giáo viên') {
     return req.session.user.MaNguoiDung;
   }
@@ -687,7 +693,11 @@ router.get('/lotrinh', isLoggedIn, async (req, res) => {
       ORDER BY ThuTuHoc ASC
     `);
 
-    // Lấy tất cả dự án kèm tiền quyết
+    const viewerUser = req.activeUser || (req.session && req.session.user);
+    const isStudentView = !viewerUser || viewerUser.VaiTro === 'Học sinh';
+    const daFilterSql = isStudentView ? "WHERE da.TrangThai != N'Đã đóng'" : '';
+
+    // Lấy tất cả dự án đang mở (ẩn dự án Đã đóng với Học sinh, hiện lại khi GV mở) kèm tiền quyết
     const daRes = await pool.request()
       .input('studentId', sql.Int, studentId)
       .query(`
@@ -710,7 +720,8 @@ router.get('/lotrinh', isLoggedIn, async (req, res) => {
           ) AS DiemHienTai
         FROM DuAnBaiTap da
         LEFT JOIN DuAnBaiTap tq ON da.MaDuAnTienQuyet = tq.MaDuAn
-        ORDER BY da.TenDuAn ASC
+        ${daFilterSql}
+        ORDER BY da.MaDuAn ASC, da.TenDuAn ASC
       `);
 
     // Gán cờ isUnlocked theo DF-02

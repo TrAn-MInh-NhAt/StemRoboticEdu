@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Phòng Thi Trực Tuyến Chống Gian Lận — STEM Robotic</title>
   <link rel="stylesheet" href="/css/theme.css">
+  <script>window.__PAGE_ROLE__ = '<%= user.VaiTro %>';</script>
+  <script src="/js/tab-session.js"></script>
 </head>
 <body>
   <!-- Nền Blobs lơ lửng phong cách giaodien8.html -->
@@ -21,7 +23,7 @@
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
             Về Dashboard
           </a>
-          <a href="/profile" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+          <a href="/profile?role=<%= encodeURIComponent(user.VaiTro) %>" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             Hồ sơ cá nhân
           </a>
@@ -31,7 +33,7 @@
         </div>
         <h1 class="exam-title-text" id="examTitle" style="margin-top: 8px;">Đang nạp bài thi...</h1>
         <p style="font-size: 0.9rem; color: var(--c-text-dim); margin-top: 2px;">
-          Thí sinh: <strong><%= user.HoTen %></strong> · Mã HS: <strong>#<%= user.MaNguoiDung %></strong> · Cơ chế: <em>visibilitychange &amp; window blur</em>
+          Thí sinh: <strong><%= user.HoTen %></strong> · Mã HS: <strong><%= user.MaDinhDanhHS || ('#' + user.MaNguoiDung) %></strong> · Cơ chế: <em>visibilitychange &amp; window blur</em>
         </p>
       </div>
 

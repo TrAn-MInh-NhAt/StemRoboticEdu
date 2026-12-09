@@ -250,6 +250,29 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
     * Trong `authMiddleware.js`: Bổ sung chuẩn hóa vai trò (hỗ trợ cả tiếng Anh và tiếng Việt).
 - **Kết quả kiểm thử:** Toàn bộ 11/11 kịch bản kiểm thử chuyển hướng và đăng nhập trong `server/tests/test_login_redirect.js` đạt trạng thái **PASS (100%)**. Người dùng có thể click Đăng nhập từ trang chủ và chuyển vào đúng không gian Học sinh / Giáo viên / Admin mượt mà.
 
+### 6.6. Kiểm thử 11 yêu cầu nâng cấp liên kết toàn hệ thống (Word Spec v4.1)
+*(Thực thi tự động thông qua tệp mã nguồn: `server/tests/test_word_requirements.js`)*
+
+| Mã Kiểm Thử | Nội Dung Kiểm Thử Liên Kết (Giao diện · API · Session · SQL Server) | Kết Quả Thực Tế | Trạng Thái |
+|:---|:---|:---|:---:|
+| `YC-01` | Upload trực tiếp ảnh thẻ học sinh từ máy (`POST /api/auth/register/upload-card`) | Trả về URL `/public/uploads/cards/...` hợp lệ, HTTP 200 | **PASS** |
+| `YC-02A` | Mở đồng thời & F5 `/admin`, `/teacher`, `/student` trên cùng trình duyệt (`roleUsers`) | Giữ đúng vai trò riêng từng tab, không bị nhảy tài khoản | **PASS** |
+| `YC-02B` | Điều hướng nút Back trình duyệt quay lại từng tab giao diện (`pushState` + `popstate`) | `/student`, `/teacher`, `/admin` tích hợp `tab-session.js` & lịch sử 1 bước | **PASS** |
+| `YC-03A` | Kiểm tra tên miền Gmail không tồn tại khi gửi OTP đăng ký (`POST /api/auth/register/send-otp`) | Từ chối HTTP 400 (`invalidEmail: true`), thông báo rõ ràng | **PASS** |
+| `YC-03B` | Gmail hợp lệ khởi tạo mã OTP 6 số 2 bước trước khi tạo tài khoản | Sinh mã OTP 6 số, lưu phiên chờ xác thực 10 phút, HTTP 200 | **PASS** |
+| `YC-03C` | Nhập sai mã OTP 6 số (`POST /api/auth/register/verify-otp`) | Chặn tạo tài khoản (HTTP 400), giữ nguyên dữ liệu chờ | **PASS** |
+| `YC-03D` | Nhập đúng mã OTP 6 số tạo tài khoản Học sinh mới | Tạo thành công HTTP 201 với mã định danh chuẩn `HS.XXXXX` | **PASS** |
+| `YC-04` | Giáo viên đóng/mở Dự án 1 (`PATCH /api/projects/1/status`) đồng bộ lộ trình Học sinh | Dự án 1 ẩn khỏi mục `1 - Lập trình Arduino cơ bản` khi đóng & hiện lại khi mở | **PASS** |
+| `YC-05` | Bảng Vinh danh & Diễn đàn sắp xếp giảm dần theo lượt thích + Like/Bỏ thích (+1/-1) | Thứ tự giảm dần chính xác; toggle vote đổi trạng thái & nút màu đỏ `#DC2626` | **PASS** |
+| `YC-06` | Khoang máy chấm (`#view-judge`) có nút "Nộp lại code" khi bài chưa đạt | Nút `btnResubmitCode` quay lại `#view-submission` chọn đúng dự án vừa nộp | **PASS** |
+| `YC-07` | Giáo viên bấm "Cho phép thi lại" (`POST /api/exam/teacher/submissions/:id/reopen`) | Mở khóa vi phạm DF-06, reset `SoLanChuyenTabHS = 0`, học sinh vào thi lại được | **PASS** |
+| `YC-08` | GV bấm `Hồ sơ ↗` (`/profile/:id`) & Hồ sơ Giáo viên (`/profile`) | Xem đúng hồ sơ học sinh và ẩn Đổi mật khẩu; GV hiện `Thẻ giáo viên: Đã xác thực` & `Mã giáo viên` | **PASS** |
+| `YC-09` | Loại bỏ tùy chọn tạo/gán vai trò `Admin` trong Admin Dashboard & API | Không còn `<option value="Admin">`; API trả HTTP 400 nếu cố tạo/gán `Admin` | **PASS** |
+| `YC-10` | Admin tạo/phân quyền khi đang mở song song tab vai trò khác (`x-tab-role: Admin`) | Tạo Giáo viên mới thành công HTTP 201, không bị lỗi 403 | **PASS** |
+| `YC-11` | Chuẩn hóa mã định danh toàn hệ thống (`MaDinhDanhHS`) | Admin cố định `AD.00`, Giáo viên `GV.01`..`GV.0n`, Học sinh `HS.XXXXX` | **PASS** |
+
+- **Kết quả thực thi (`node server/tests/test_word_requirements.js`):** **15/15 ca kiểm thử đạt chuẩn PASS (100%)**.
+
 ---
 
 ## 7. KIỂM THỬ PHI CHỨC NĂNG (NFR)
@@ -277,7 +300,7 @@ Qua quá trình rà soát độc lập, cấu hình thực tế CSDL trên máy 
 1. **Phân hệ 3 & các mô đun phụ trách (`QLDA.01`, `KTĐG.01`, `KTĐG.02`, `TTCĐ.02`):** Đã được hoàn thiện 100% chức năng, đạt chuẩn nghiệp vụ và giao diện Neo-Brutalist.
 2. **Luồng dữ liệu tự động hóa DF-06:** Cơ chế phát hiện chuyển tab và khóa phiên thi trực tuyến vận hành chuẩn xác, ngăn chặn hiệu quả hành vi gian lận.
 3. **Phân quyền bảo mật RBAC:** Đảm bảo chặt chẽ, không có lỗ hổng rò rỉ dữ liệu hoặc leo quyền trái phép giữa 4 vai trò.
-4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` chạy độc lập thành công 21/21 ca kiểm thử với tỷ lệ Đạt **100%**.
+4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` đạt **21/21 (100% PASS)** và kịch bản `server/tests/test_word_requirements.js` đạt **15/15 (100% PASS)**.
 
 ### 8.2. Khuyến nghị cho Giảng viên & Trưởng nhóm
 - ✅ **Chấp thuận nghiệm thu:** Đủ điều kiện để Giảng viên hướng dẫn TS. Đặng Hùng Vĩ nghiệm thu đồ án.
