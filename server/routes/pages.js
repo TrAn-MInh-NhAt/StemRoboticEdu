@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
 const { isLoggedIn, requireRole, isTeacherOrAdmin } = require('../middleware/authMiddleware');
+const { buildStudentProgressData } = require('./submissions');
 
 function redirectByRole(res, role) {
   if (!role) return res.redirect('/');
@@ -318,11 +319,19 @@ async function renderProfilePage(req, res, targetUserId, viewerUser) {
         WHERE bn.MaNguoiDung = @id
       `);
 
+    let studentProgress = null;
+    if (profileData.VaiTro === 'Học sinh' && typeof buildStudentProgressData === 'function') {
+      try {
+        studentProgress = await buildStudentProgressData(pool, targetUserId);
+      } catch (_) {}
+    }
+
     return res.render('profile', {
       user: viewerUser,
       profile: profileData,
       isViewingOther,
-      stats: statsRes.recordset[0] || { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 }
+      stats: statsRes.recordset[0] || { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 },
+      studentProgress
     });
   } catch (err) {
     console.error('Lỗi tải trang hồ sơ cá nhân:', err.message);
@@ -330,7 +339,8 @@ async function renderProfilePage(req, res, targetUserId, viewerUser) {
       user: viewerUser,
       profile: viewerUser,
       isViewingOther: false,
-      stats: { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 }
+      stats: { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 },
+      studentProgress: null
     });
   }
 }

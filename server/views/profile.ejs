@@ -300,6 +300,65 @@
             </div>
             <% } %>
 
+            <% if (profile.VaiTro === 'Học sinh' && typeof studentProgress !== 'undefined' && studentProgress && Array.isArray(studentProgress.projectProgress)) { %>
+            <!-- Tiến độ học tập & Mở khóa thử thách DF-02 của từng học sinh -->
+            <div id="studentProfileProgressSection" style="border-top: 1.5px dashed rgba(11, 15, 25, 0.12); padding-top: 20px; margin-bottom: 24px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                  <span style="font-weight: 800; font-size: 0.95rem;">Tiến Độ Lộ Trình &amp; Mở Khóa Thử Thách (KTĐG.01 · DF-02)</span>
+                </div>
+                <span class="badge badge-primary" style="font-size: 0.76rem;">
+                  <%= studentProgress.summary.soDuAnDat %>/<%= studentProgress.summary.tongSoDuAn %> đạt · Mở khóa <%= studentProgress.summary.soDuAnDaMoKhoa %>/<%= studentProgress.summary.tongSoDuAn %>
+                </span>
+              </div>
+
+              <div style="margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 700; margin-bottom: 6px;">
+                  <span>Danh hiệu: <strong style="color: var(--c-primary);"><%= studentProgress.summary.danhHieu %></strong></span>
+                  <span><%= studentProgress.summary.tienTrinhPhanTram %>% hoàn thành</span>
+                </div>
+                <div style="background: #E2E8F0; height: 8px; border-radius: 999px; overflow: hidden;">
+                  <div style="background: #5A52FF; width: <%= studentProgress.summary.tienTrinhPhanTram %>%; height: 100%;"></div>
+                </div>
+              </div>
+
+              <div class="table-container" style="margin-top: 10px;">
+                <table style="font-size: 0.84rem;">
+                  <thead>
+                    <tr>
+                      <th>Mức độ</th>
+                      <th>Dự án thực hành</th>
+                      <th>Trạng thái DF-02</th>
+                      <th>Số lần nộp</th>
+                      <th>Điểm cao nhất</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <% studentProgress.projectProgress.forEach((pr) => { %>
+                    <tr>
+                      <td><span class="tech-chip" style="margin: 0; font-size: 0.72rem; padding: 2px 8px;"><%= pr.CapDo %></span></td>
+                      <td>
+                        <strong>#<%= pr.MaDuAn %> · <%= pr.TenDuAn %></strong>
+                        <% if (pr.TenDuAnTienQuyet) { %>
+                          <br><small style="color: var(--c-text-dim);">Tiên quyết: <%= pr.TenDuAnTienQuyet %></small>
+                        <% } %>
+                      </td>
+                      <td>
+                        <span class="badge <%= pr.isPassed ? 'badge-success' : (pr.isUnlocked ? 'badge-primary' : 'badge-locked') %>" style="font-size: 0.72rem;">
+                          <%= pr.statusLabel %>
+                        </span>
+                      </td>
+                      <td><%= pr.soLanNop %> lần</td>
+                      <td><strong><%= pr.tongDiemCaoNhat !== null ? (pr.tongDiemCaoNhat + '/10') : '--' %></strong></td>
+                    </tr>
+                    <% }); %>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <% } %>
+
             <% if (!_readOnlyOther) { %>
             <!-- Divider Đổi Mật Khẩu -->
             <div id="changePasswordSection" style="border-top: 1.5px dashed rgba(11, 15, 25, 0.12); padding-top: 20px; margin-bottom: 20px;">

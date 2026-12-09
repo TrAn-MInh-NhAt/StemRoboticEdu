@@ -233,6 +233,22 @@
             </button>
           </div>
 
+          <div id="df02ProgressionStepper" class="bento-card" style="margin-bottom: 28px; border: 2px solid var(--c-text-main); box-shadow: 4px 4px 0 var(--c-primary); padding: 20px 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2.4"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                <h3 style="font-size: 1.05rem; font-weight: 800; margin: 0;">Chuỗi Mở Khóa Thử Thách Nâng Cao Tự Động (DF-02)</h3>
+              </div>
+              <span id="df02StepperBadge" class="badge badge-primary">Đang nạp lộ trình...</span>
+            </div>
+            <p style="font-size: 0.84rem; color: var(--c-text-dim); margin-bottom: 14px;">
+              Hoàn thành đạt bài tập ở mức độ hiện tại (Điểm Code &ge; 5.0 hoặc Đạt duyệt Video) để hệ thống tự động mở khóa thử thách tiếp theo theo cấp độ tăng dần: Cơ bản &rarr; Trung bình &rarr; Nâng cao &rarr; Chuyên sâu.
+            </p>
+            <div id="df02StepperList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
+              <span class="text-muted" style="font-size: 0.84rem;">Đang tải tiến trình mở khóa...</span>
+            </div>
+          </div>
+
           <div id="lotrinhContainer">
             <p class="text-muted" style="font-size: 0.95rem; padding: 24px 0;">Đang kết nối hệ thống và nạp dữ liệu lộ trình...</p>
           </div>
@@ -731,6 +747,13 @@
               Nhật Ký Thực Thi &amp; Phân Tích Lỗi Chi Tiết:
             </div>
             <div class="console-screen" id="consoleLog">Chưa có dữ liệu chấm bài. Hãy chọn dự án và nộp file code để chạy máy chấm tự động.</div>
+            <div id="judgeDf02UnlockBanner" style="display: none; margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(16, 185, 129, 0.14); border: 1.5px solid #10B981; color: #ECFDF5; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+                <div id="judgeDf02UnlockText" style="font-size: 0.88rem; font-weight: 700;">--</div>
+              </div>
+              <button type="button" id="judgeDf02OpenNextBtn" class="btn btn-primary btn-sm" style="white-space: nowrap;">Làm thử thách tiếp theo →</button>
+            </div>
             <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap;">
               <button type="button" id="btnResubmitCode" onclick="resubmitFailedCode()" class="btn btn-primary" style="display: none; align-items: center; gap: 8px; background: #FF5E5E; border-color: #FFFFFF; box-shadow: 4px 4px 0 #FFFFFF;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
@@ -2067,6 +2090,8 @@ else:
 
         let totalProjects = 0;
         let completedProjects = 0;
+        const flatOrderedProjects = [];
+        window.allStudentProjectsMap = new Map();
 
         data.lotrinhList.forEach((lt, ltIndex) => {
           const stage = document.createElement('div');
@@ -2194,13 +2219,60 @@ else:
                 opt.value = da.MaDuAn;
                 opt.textContent = `[#${da.MaDuAn}] ${da.TenDuAn} (${da.CapDo || 'Cơ bản'})`;
                 select.appendChild(opt);
+              } else if (!isClosedProject) {
+                const opt = document.createElement('option');
+                opt.value = da.MaDuAn;
+                opt.disabled = true;
+                opt.textContent = `[Đang khóa DF-02] [#${da.MaDuAn}] ${da.TenDuAn} (${da.CapDo || 'Nâng cao'}) — Cần đạt ${da.TenDuAnTienQuyet || 'bài trước'}`;
+                select.appendChild(opt);
               }
+
+              window.allStudentProjectsMap.set(Number(da.MaDuAn), da);
+              flatOrderedProjects.push(da);
             });
           }
 
           stage.appendChild(grid);
           container.appendChild(stage);
         });
+
+        // Render chuỗi mở khóa thử thách tăng dần mức độ (DF-02 Stepper)
+        const stepperListEl = document.getElementById('df02StepperList');
+        const stepperBadgeEl = document.getElementById('df02StepperBadge');
+        if (stepperListEl) {
+          const levelRank = { 'Cơ bản': 1, 'Trung bình': 2, 'Nâng cao': 3, 'Chuyên sâu': 4 };
+          const orderedChain = [...flatOrderedProjects].sort((a, b) => {
+            const diff = (levelRank[a.CapDo] || 5) - (levelRank[b.CapDo] || 5);
+            return diff !== 0 ? diff : Number(a.MaDuAn) - Number(b.MaDuAn);
+          });
+          const unlockedCount = orderedChain.filter(d => d.isUnlocked).length;
+          if (stepperBadgeEl) {
+            stepperBadgeEl.textContent = `Đã mở khóa ${unlockedCount}/${orderedChain.length} thử thách`;
+          }
+          stepperListEl.innerHTML = orderedChain.map((d, idx) => {
+            const isPassed = (d.TrangThaiBaiNopHienTai === 'Đã chốt điểm' && Number(d.DiemHienTai || 0) >= 5) || d.TrangThaiBaiNopHienTai === 'Chờ duyệt Video';
+            const isClosed = d.TrangThai === 'Đã đóng';
+            const isOpen = d.isUnlocked && !isClosed;
+            const borderCol = isPassed ? '#047857' : (isOpen ? 'var(--c-primary)' : 'rgba(11,15,25,0.16)');
+            const bgCol = isPassed ? 'rgba(4,120,87,0.06)' : (isOpen ? 'rgba(90,82,255,0.05)' : '#F8FAFC');
+            const iconSvg = isPassed
+              ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>'
+              : (isOpen
+                  ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>'
+                  : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>');
+            const statusText = isPassed ? 'Đã đạt' : (isOpen ? 'Đã mở khóa' : (d.TenDuAnTienQuyet ? `Chờ đạt #${d.MaDuAnTienQuyet}` : 'Đang khóa'));
+            return `
+              <div ${isOpen ? `onclick="openProjectWorkspace(${d.MaDuAn})" style="cursor:pointer; background:${bgCol}; border:1.5px solid ${borderCol}; border-radius:14px; padding:12px 14px;"` : `style="opacity:0.78; background:${bgCol}; border:1.5px dashed ${borderCol}; border-radius:14px; padding:12px 14px;"`}>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+                  <span style="font-size:0.72rem; font-weight:800; text-transform:uppercase; color:${isPassed ? '#047857' : (isOpen ? 'var(--c-primary)' : '#64748B')};">Mức ${idx + 1} · ${d.CapDo || 'Cơ bản'}</span>
+                  ${iconSvg}
+                </div>
+                <div style="font-weight:800; font-size:0.86rem; color:var(--c-text-main); line-height:1.35; margin-bottom:6px;">${d.TenDuAn}</div>
+                <div style="font-size:0.74rem; font-weight:700; color:${isPassed ? '#047857' : (isOpen ? 'var(--c-primary)' : '#64748B')};">${statusText}</div>
+              </div>
+            `;
+          }).join('');
+        }
 
         // Cập nhật thanh tiến độ học tập
         if (totalProjects > 0) {
@@ -3041,6 +3113,14 @@ int main() {
       if (!projectId) return;
       projectId = parseInt(projectId);
 
+      const cachedProj = window.allStudentProjectsMap && window.allStudentProjectsMap.get(projectId);
+      if (cachedProj && !cachedProj.isUnlocked) {
+        const msg = `Dự án "${cachedProj.TenDuAn}" đang bị khóa (DF-02). Bạn cần hoàn thành đạt "${cachedProj.TenDuAnTienQuyet || 'dự án trước'}" trước!`;
+        if (typeof showToast === 'function') showToast(msg, 'warning');
+        else alert(msg);
+        return;
+      }
+
       // Chuyển sang view Không gian bài tập
       switchView('project-workspace');
 
@@ -3335,6 +3415,18 @@ int main() {
           document.getElementById('wsCurrentScore').textContent = (result.diemCode !== undefined ? result.diemCode : '--') + ' / 10đ';
           document.getElementById('wsCurrentStatus').textContent = result.trangThai || 'Đã nộp bài';
 
+          const df02Banner = document.getElementById('judgeDf02UnlockBanner');
+          if (df02Banner) {
+            if (result.df02_unlocked && Array.isArray(result.unlockedProjects) && result.unlockedProjects.length > 0) {
+              const firstNext = result.unlockedProjects[0];
+              document.getElementById('judgeDf02UnlockText').textContent = `Chúc mừng! Hệ thống đã tự động mở khóa thử thách tiếp theo (DF-02): ${result.unlockedProjects.map(u => `${u.tenDuAn} (${u.capDo})`).join(', ')}`;
+              document.getElementById('judgeDf02OpenNextBtn').onclick = () => openProjectWorkspace(firstNext.maDuAn);
+              df02Banner.style.display = 'flex';
+            } else {
+              df02Banner.style.display = 'none';
+            }
+          }
+
           loadLoTrinhAndProjects();
           loadMySubmissions();
 
@@ -3444,6 +3536,18 @@ int main() {
           }
 
           document.getElementById('consoleLog').textContent = result.logLoi || 'Biên dịch hoàn tất. Không có log lỗi cú pháp.';
+
+          const df02Banner = document.getElementById('judgeDf02UnlockBanner');
+          if (df02Banner) {
+            if (result.df02_unlocked && Array.isArray(result.unlockedProjects) && result.unlockedProjects.length > 0) {
+              const firstNext = result.unlockedProjects[0];
+              document.getElementById('judgeDf02UnlockText').textContent = `Chúc mừng! Hệ thống đã tự động mở khóa thử thách tiếp theo (DF-02): ${result.unlockedProjects.map(u => `${u.tenDuAn} (${u.capDo})`).join(', ')}`;
+              document.getElementById('judgeDf02OpenNextBtn').onclick = () => openProjectWorkspace(firstNext.maDuAn);
+              df02Banner.style.display = 'flex';
+            } else {
+              df02Banner.style.display = 'none';
+            }
+          }
 
           loadLoTrinhAndProjects();
           loadMySubmissions();

@@ -1148,6 +1148,94 @@
     </div>
   </div>
 
+  <!-- Modal Theo Dõi Tiến Độ Học Tập Từng Học Sinh (KTĐG.01 & DF-02) -->
+  <div class="modal-overlay" id="studentProgressModal" style="display: none;">
+    <div class="modal-box" style="max-width: 820px; width: 95%;">
+      <div class="modal-header">
+        <h3 style="font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <span>Theo Dõi Tiến Độ Học Tập &amp; Mở Khóa Thử Thách (KTĐG.01 · DF-02)</span>
+        </h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeStudentProgressModal()">&times;</button>
+      </div>
+      <div style="padding: 24px; max-height: 80vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+          <div>
+            <div style="font-size: 1.15rem; font-weight: 800; color: var(--c-text-main);" id="progModalStudentName">--</div>
+            <div style="font-size: 0.85rem; color: var(--c-text-dim);" id="progModalStudentMeta">--</div>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <span id="progModalRankBadge" class="badge badge-primary">--</span>
+            <span id="progModalStuckBadge" class="badge badge-danger" style="display: none;">--</span>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 12px; margin-bottom: 20px;">
+          <div style="background: var(--c-bg); padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(11,15,25,0.08);">
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--c-text-dim);">Tiến Độ</div>
+            <div style="font-size: 1.45rem; font-weight: 800; color: var(--c-primary);" id="progModalPct">0%</div>
+          </div>
+          <div style="background: var(--c-bg); padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(11,15,25,0.08);">
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--c-text-dim);">Dự Án Đạt</div>
+            <div style="font-size: 1.45rem; font-weight: 800; color: #047857;" id="progModalPassed">0/5</div>
+          </div>
+          <div style="background: var(--c-bg); padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(11,15,25,0.08);">
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--c-text-dim);">Mở Khóa DF-02</div>
+            <div style="font-size: 1.45rem; font-weight: 800; color: var(--c-text-main);" id="progModalUnlocked">0/5</div>
+          </div>
+          <div style="background: var(--c-bg); padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(11,15,25,0.08);">
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--c-text-dim);">Điểm TB / Nộp</div>
+            <div style="font-size: 1.45rem; font-weight: 800; color: var(--c-text-main);" id="progModalAvg">0.0</div>
+          </div>
+        </div>
+
+        <div style="border-top: 1.5px dashed rgba(11,15,25,0.12); padding-top: 16px; margin-bottom: 18px;">
+          <h4 style="font-size: 0.95rem; font-weight: 800; margin-bottom: 10px;">Chi Tiết Lộ Trình Thử Thách Tăng Dần (DF-02)</h4>
+          <div class="table-container">
+            <table style="font-size: 0.84rem;">
+              <thead>
+                <tr>
+                  <th>Cấp Độ</th>
+                  <th>Dự Án &amp; Điều Kiện Tiên Quyết</th>
+                  <th>Trạng Thái Mở Khóa</th>
+                  <th>Lượt Nộp</th>
+                  <th>Điểm Cao Nhất</th>
+                </tr>
+              </thead>
+              <tbody id="progModalProjectsBody">
+                <tr><td colspan="5" class="text-muted" style="text-align:center;">Đang tải...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="border-top: 1.5px dashed rgba(11,15,25,0.12); padding-top: 16px; margin-bottom: 18px;">
+          <h4 style="font-size: 0.95rem; font-weight: 800; margin-bottom: 10px;">Lịch Sử Kỳ Thi Trực Tuyến</h4>
+          <div class="table-container">
+            <table style="font-size: 0.84rem;">
+              <thead>
+                <tr>
+                  <th>Kỳ Thi</th>
+                  <th>Chuyển Tab (DF-06)</th>
+                  <th>Trạng Thái</th>
+                  <th>Điểm Tổng</th>
+                </tr>
+              </thead>
+              <tbody id="progModalExamsBody">
+                <tr><td colspan="4" class="text-muted" style="text-align:center;">Chưa tham gia kỳ thi nào.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <a href="#" id="progModalProfileLink" class="btn btn-primary btn-sm">Mở Hồ Sơ Chi Tiết ↗</a>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeStudentProgressModal()">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // HỆ THỐNG ĐIỀU HƯỚNG TÁCH TRANG ĐỘC LẬP (Mỗi view là một chức năng riêng biệt)
@@ -2605,7 +2693,7 @@
                 </div>
               ` : ''}
             </td>
-            <td>
+            <td onclick="openStudentProgressModal(${s.MaNguoiDung})" style="cursor:pointer;" title="Bấm để xem chi tiết tiến độ học tập & mở khóa DF-02 của ${s.HoTen}">
               <div style="min-width:140px;">
                 <div style="display:flex; justify-content:space-between; font-size:0.8rem; font-weight:700; margin-bottom:4px;">
                   <span style="color:${barColor};">${pct}%</span>
@@ -2630,9 +2718,14 @@
               </button>
             </td>
             <td style="text-align:right;">
-              <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ và thẻ học sinh">
-                Hồ sơ ↗
-              </a>
+              <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end;">
+                <button type="button" onclick="openStudentProgressModal(${s.MaNguoiDung})" class="btn btn-primary btn-sm" title="Theo dõi chi tiết tiến độ học tập từng bài của ${s.HoTen}">
+                  Tiến độ
+                </button>
+                <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ và thẻ học sinh">
+                  Hồ sơ ↗
+                </a>
+              </div>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2641,6 +2734,92 @@
       } catch (err) {
         console.error('Lỗi loadClassRoster:', err);
       }
+    }
+
+    async function openStudentProgressModal(studentId) {
+      const modal = document.getElementById('studentProgressModal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      setTimeout(() => modal.classList.add('active'), 10);
+
+      document.getElementById('progModalStudentName').textContent = 'Đang nạp tiến độ học sinh...';
+      document.getElementById('progModalStudentMeta').textContent = '--';
+      document.getElementById('progModalProjectsBody').innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center;">Đang tải dữ liệu...</td></tr>';
+
+      try {
+        const stuckDays = document.getElementById('stuckDaysThreshold')?.value || 7;
+        const res = await fetch(`/api/teacher/students/${studentId}/progress?stuckDays=${encodeURIComponent(stuckDays)}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Không thể tải tiến độ học sinh.');
+        }
+
+        const st = data.student || {};
+        const sum = data.summary || {};
+        document.getElementById('progModalStudentName').textContent = st.HoTen || 'Học sinh';
+        document.getElementById('progModalStudentMeta').textContent = `${st.MaDinhDanhHS || ('#' + st.MaNguoiDung)} · Lớp ${st.Lop || '10/1'} · ${st.Email || ''} · Mức cao nhất mở khóa: ${sum.capDoCaoNhatMoKhoa || 'Cơ bản'}`;
+        document.getElementById('progModalRankBadge').textContent = sum.danhHieu || 'Đang Khởi Động';
+
+        const stuckBadge = document.getElementById('progModalStuckBadge');
+        if (sum.biKetBai) {
+          stuckBadge.style.display = 'inline-flex';
+          stuckBadge.textContent = `Cảnh báo kẹt bài (${sum.soNgayKhongTienTrien} ngày)`;
+        } else {
+          stuckBadge.style.display = 'none';
+        }
+
+        document.getElementById('progModalPct').textContent = `${sum.tienTrinhPhanTram || 0}%`;
+        document.getElementById('progModalPassed').textContent = `${sum.soDuAnDat || 0}/${sum.tongSoDuAn || 0}`;
+        document.getElementById('progModalUnlocked').textContent = `${sum.soDuAnDaMoKhoa || 0}/${sum.tongSoDuAn || 0}`;
+        document.getElementById('progModalAvg').textContent = `${sum.diemTrungBinh ?? 0} (${sum.tongLuotNop || 0} lượt)`;
+        document.getElementById('progModalProfileLink').href = `/profile/${st.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn`;
+
+        const pBody = document.getElementById('progModalProjectsBody');
+        const list = data.projectProgress || [];
+        if (list.length === 0) {
+          pBody.innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center;">Chưa có dự án nào.</td></tr>';
+        } else {
+          pBody.innerHTML = list.map(pr => {
+            const stCls = pr.isPassed ? 'badge-success' : (pr.isUnlocked ? 'badge-primary' : 'badge-locked');
+            return `
+              <tr>
+                <td><span class="tech-chip" style="margin:0; font-size:0.74rem; padding:2px 8px;">${pr.CapDo}</span></td>
+                <td>
+                  <strong>#${pr.MaDuAn} · ${pr.TenDuAn}</strong>
+                  <br><small class="text-muted">${pr.unlockReason}</small>
+                </td>
+                <td><span class="badge ${stCls}">${pr.statusLabel}</span></td>
+                <td>${pr.soLanNop} lần</td>
+                <td><strong>${pr.tongDiemCaoNhat !== null ? pr.tongDiemCaoNhat + '/10' : '--'}</strong></td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        const eBody = document.getElementById('progModalExamsBody');
+        const exams = data.examHistory || [];
+        if (exams.length === 0) {
+          eBody.innerHTML = '<tr><td colspan="4" class="text-muted" style="text-align:center;">Học sinh chưa tham gia kỳ thi trực tuyến nào.</td></tr>';
+        } else {
+          eBody.innerHTML = exams.map(ex => `
+            <tr>
+              <td><strong>${ex.TenBaiThi}</strong></td>
+              <td>${ex.SoLanChuyenTabHS || 0}/${ex.GioiHanChuyenTab || 3} lần</td>
+              <td><span class="badge ${String(ex.TrangThaiBaiNop || '').includes('khóa') ? 'badge-danger' : 'badge-primary'}">${ex.TrangThaiBaiNop || '--'}</span></td>
+              <td><strong>${ex.TongDiem !== null && ex.TongDiem !== undefined ? ex.TongDiem + '/10' : '--'}</strong></td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        document.getElementById('progModalProjectsBody').innerHTML = `<tr><td colspan="5" style="color:#DC2626; text-align:center;">${err.message}</td></tr>`;
+      }
+    }
+
+    function closeStudentProgressModal() {
+      const modal = document.getElementById('studentProgressModal');
+      if (!modal) return;
+      modal.classList.remove('active');
+      setTimeout(() => { modal.style.display = 'none'; }, 200);
     }
 
     function openStudentCardModal(userId) {
