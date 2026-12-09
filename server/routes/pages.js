@@ -269,7 +269,7 @@ router.get('/profile', isLoggedIn, async (req, res) => {
     const userRes = await pool.request()
       .input('id', sql.Int, userId)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, VaiTro, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
+        SELECT MaNguoiDung, HoTen, Email, VaiTro, Lop, TruongHoc, TrangThaiXacThucThe, MaDinhDanhHS, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
         FROM NguoiDung
         WHERE MaNguoiDung = @id
       `);
@@ -282,9 +282,9 @@ router.get('/profile', isLoggedIn, async (req, res) => {
       .query(`
         SELECT 
           COUNT(bn.MaBaiNop) as TongBaiNop,
-          ISNULL(MAX(kq.TongDiem), 0) as DiemCaoNhat,
-          ISNULL(AVG(kq.TongDiem), 0) as DiemTrungBinh,
-          COUNT(CASE WHEN kq.TongDiem >= 5 THEN 1 END) as SoBaiDat
+          ISNULL(MAX(ISNULL(kq.TongDiem, kq.DiemCode)), 0) as DiemCaoNhat,
+          ISNULL(AVG(CAST(ISNULL(kq.TongDiem, kq.DiemCode) AS FLOAT)), 0) as DiemTrungBinh,
+          COUNT(CASE WHEN ISNULL(kq.TongDiem, kq.DiemCode) >= 5 THEN 1 END) as SoBaiDat
         FROM BaiNop bn
         LEFT JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
         WHERE bn.MaNguoiDung = @id
