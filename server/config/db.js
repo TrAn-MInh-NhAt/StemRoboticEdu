@@ -1,44 +1,92 @@
 require('dotenv').config({ path: require('path').resolve(__dirname, '../../.env') });
-const mssql = require('mssql');
-let pool;
-let activeSql = mssql;
+
+const isTrustedConnection = process.env.DB_TRUSTED_CONNECTION === 'true' || (!process.env.DB_USER && !process.env.DB_PASSWORD);
+let sql;
+
+if (isTrustedConnection) {
+  try {
+    sql = require('mssql/msnodesqlv8');
+  } catch (err) {
+    sql = require('mssql');
+  }
+} else {
+  sql = require('mssql');
+}
+
+let pool = null;
 
 async function connectDB() {
-  const server = process.env.DB_SERVER || 'localhost\\SQLEXPRESS';
-  const database = process.env.DB_NAME || 'StemRoboticDB_V2';
-  const user = process.env.DB_USER;
-  const password = process.env.DB_PASSWORD;
+  if (pool) return pool;
+
+  const serverRaw = process.env.DB_SERVER || 'localhost';
+  const dbName = process.env.DB_NAME || 'StemRoboticDB_V2';
   const trustCert = process.env.DB_TRUST_CERT === 'true';
-  const isTrusted = process.env.DB_TRUSTED_CONNECTION === 'true';
+  const port = process.env.DB_PORT;
 
-  if (isTrusted || !user || process.env.DB_DRIVER === 'msnodesqlv8') {
+  if (isTrustedConnection) {
+    let serverTarget = serverRaw;
+    if (port) {
+      const hostOnly = serverRaw.split('\\')[0];
+      serverTarget = `${hostOnly},${port}`;
+    }
+
+    const connStr = `Driver={ODBC Driver 17 for SQL Server};Server=${serverTarget};Database=${dbName};Trusted_Connection=yes;TrustServerCertificate=${trustCert ? 'yes' : 'no'};`;
+
     try {
-      const sqlV8 = require('mssql/msnodesqlv8');
-      const connStr = process.env.DB_CONNECTION_STRING ||
-        `Driver={ODBC Driver 18 for SQL Server};Server=${server};Database=${database};Trusted_Connection=Yes;TrustServerCertificate=${trustCert ? 'Yes' : 'No'};`;
-      const p = new sqlV8.ConnectionPool({ connectionString: connStr });
-      await p.connect();
-      pool = p; activeSql = sqlV8; return pool;
-    } catch (v8Err) { console.warn('⚠️ msnodesqlv8 error, trying TDS:', v8Err.message); }
-  }
-
-  try {
+      pool = await sql.connect({
+        connectionString: connStr,
+        options: {
+          trustServerCertificate: trustCert,
+          enableArithAbort: true
+        }
+      });
+      console.log(`[SQL Server] Connected successfully to ${dbName} via Windows Authentication (${serverTarget})`);
+      return pool;
+    } catch (err) {
+      if (serverTarget !== serverRaw) {
+        try {
+          const fallbackConnStr = `Driver={ODBC Driver 17 for SQL Server};Server=${serverRaw};Database=${dbName};Trusted_Connection=yes;TrustServerCertificate=${trustCert ? 'yes' : 'no'};`;
+          pool = await sql.connect({
+            connectionString: fallbackConnStr,
+            options: {
+              trustServerCertificate: trustCert,
+              enableArithAbort: true
+            }
+          });
+          console.log(`[SQL Server] Connected successfully to ${dbName} via Windows Authentication (${serverRaw})`);
+          return pool;
+        } catch (fallbackErr) {
+          console.error('[SQL Server] Fallback Windows Auth connection failed:', fallbackErr.message || fallbackErr);
+        }
+      }
+      console.error('[SQL Server] Connection error (Windows Auth):', err.message || err);
+      throw err;
+    }
+  } else {
     const config = {
-      server, database, user, password,
-      port: process.env.DB_PORT ? parseInt(process.env.DB_PORT, 10) : undefined,
-      connectionTimeout: 5000,
-      options: { trustServerCertificate: trustCert, enableArithAbort: true }
+      server: serverRaw,
+      database: dbName,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+      port: port ? parseInt(port, 10) : undefined,
+      options: {
+        trustServerCertificate: trustCert,
+        enableArithAbort: true
+      }
     };
-    pool = await mssql.connect(config); activeSql = mssql; return pool;
-  } catch (tediousErr) {
-    console.warn('⚠️ TDS failed, fallback to msnodesqlv8...');
-    const sqlV8 = require('mssql/msnodesqlv8');
-    const connStr = `Driver={ODBC Driver 18 for SQL Server};Server=${server};Database=${database};Trusted_Connection=Yes;TrustServerCertificate=Yes;`;
-    const p = new sqlV8.ConnectionPool({ connectionString: connStr });
-    await p.connect(); pool = p; activeSql = sqlV8; return pool;
+    try {
+      pool = await sql.connect(config);
+      console.log(`[SQL Server] Connected successfully to ${dbName} via SQL Auth (${serverRaw})`);
+      return pool;
+    } catch (err) {
+      console.error('[SQL Server] Connection error (SQL Auth):', err.message || err);
+      throw err;
+    }
   }
 }
 
-function getPool() { return pool; }
+function getPool() {
+  return pool;
+}
 
-module.exports = { connectDB, getPool, get sql() { return activeSql; } };
+module.exports = { connectDB, getPool, sql };
