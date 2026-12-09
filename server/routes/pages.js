@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
 const { isLoggedIn, requireRole, isTeacherOrAdmin } = require('../middleware/authMiddleware');
+const { buildStudentProgressData } = require('./submissions');
 
 function redirectByRole(res, role) {
   if (!role) return res.redirect('/');
@@ -32,7 +33,7 @@ async function syncSessionUser(req, roleHint) {
     const pool = getPool();
     const res = await pool.request()
       .input('id', sql.Int, target.MaNguoiDung)
-      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
+      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai, MaDinhDanhHS, AnhTheHocSinh, TrangThaiXacThucThe FROM NguoiDung WHERE MaNguoiDung = @id');
     if (res.recordset.length > 0) {
       const fresh = res.recordset[0];
       target.HoTen = fresh.HoTen;
@@ -40,6 +41,8 @@ async function syncSessionUser(req, roleHint) {
       target.AnhDaiDien = fresh.AnhDaiDien || null;
       target.SoDienThoai = fresh.SoDienThoai || null;
       target.MaDinhDanhHS = fresh.MaDinhDanhHS || target.MaDinhDanhHS || null;
+      target.AnhTheHocSinh = fresh.AnhTheHocSinh || null;
+      target.TrangThaiXacThucThe = fresh.TrangThaiXacThucThe || null;
       req.session.roleUsers[fresh.VaiTro] = target;
       if (req.session.user && req.session.user.MaNguoiDung === fresh.MaNguoiDung) {
         req.session.user = target;
@@ -292,7 +295,7 @@ async function renderProfilePage(req, res, targetUserId, viewerUser) {
     const userRes = await pool.request()
       .input('id', sql.Int, targetUserId)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, VaiTro, Lop, TruongHoc, TrangThaiXacThucThe, MaDinhDanhHS, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
+        SELECT MaNguoiDung, HoTen, Email, VaiTro, Lop, TruongHoc, AnhTheHocSinh, TrangThaiXacThucThe, MaDinhDanhHS, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
         FROM NguoiDung
         WHERE MaNguoiDung = @id
       `);
@@ -316,11 +319,19 @@ async function renderProfilePage(req, res, targetUserId, viewerUser) {
         WHERE bn.MaNguoiDung = @id
       `);
 
+    let studentProgress = null;
+    if (profileData.VaiTro === 'Học sinh' && typeof buildStudentProgressData === 'function') {
+      try {
+        studentProgress = await buildStudentProgressData(pool, targetUserId);
+      } catch (_) {}
+    }
+
     return res.render('profile', {
       user: viewerUser,
       profile: profileData,
       isViewingOther,
-      stats: statsRes.recordset[0] || { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 }
+      stats: statsRes.recordset[0] || { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 },
+      studentProgress
     });
   } catch (err) {
     console.error('Lỗi tải trang hồ sơ cá nhân:', err.message);
@@ -328,7 +339,8 @@ async function renderProfilePage(req, res, targetUserId, viewerUser) {
       user: viewerUser,
       profile: viewerUser,
       isViewingOther: false,
-      stats: { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 }
+      stats: { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 },
+      studentProgress: null
     });
   }
 }

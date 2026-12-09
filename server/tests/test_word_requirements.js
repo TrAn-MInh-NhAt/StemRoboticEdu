@@ -268,7 +268,7 @@ async function runTests() {
     });
     const loginStudent = await httpCall(port, 'POST', '/api/auth/login', {
       jar: sharedJar,
-      body: { email: 'hs.kyhai@stemrobotic.edu.vn', password: '123456' }
+      body: { email: 'hs.minhnhat@stemrobotic.edu.vn', password: '123456' }
     });
 
     const reloadAdminHtml = await httpCall(port, 'GET', '/admin', { jar: sharedJar });
@@ -402,8 +402,8 @@ async function runTests() {
     const postsList = forumRes.json?.posts || [];
     const postsSortedDesc = postsList.every((item, i, arr) => i === 0 || Number(arr[i - 1].LuotThich || 0) >= Number(item.LuotThich || 0));
 
-    // Tìm 1 bài của tác giả khác với Phạm Kỳ Hải (MaNguoiDung = 4) để vote rồi unvote lại
-    voterUserId = 4; // Phạm Kỳ Hải
+    // Tìm 1 bài của tác giả khác với Trần Minh Nhật (MaNguoiDung = 3) để vote rồi unvote lại
+    voterUserId = 3; // Trần Minh Nhật
     const otherPost = postsList.find(p => Number(p.MaNguoiDung || p.MaTacGia) !== voterUserId && !p.LaTacGia);
     let voteToggleOk = false;
     if (otherPost) {
@@ -521,6 +521,166 @@ async function runTests() {
       `stuStatus=${viewStudentProfile.status}, gvStatus=${viewTeacherProfile.status}`
     );
 
+    // -------------------------------------------------------------------------
+    // YC 12: Kiểm tra ràng buộc có ảnh thẻ khi duyệt, nút Chờ duyệt thẻ -> Modal kiểm tra, banner nhắc HS tải thẻ
+    // -------------------------------------------------------------------------
+    const stuCardJar = createCookieJar();
+    await httpCall(port, 'POST', '/api/auth/login', {
+      jar: stuCardJar,
+      body: { email: testStudentEmail, password: '123456' }
+    });
+    const stuIdForCard = createdUserIds[0];
+
+    // Xóa tạm ảnh thẻ để test trường hợp học sinh chưa có file ảnh thẻ
+    await pool.request().input('uid', sql.Int, stuIdForCard).query("UPDATE NguoiDung SET AnhTheHocSinh = NULL, TrangThaiXacThucThe = N'Chờ duyệt thẻ' WHERE MaNguoiDung = @uid");
+
+    const approveMissingCardRes = await httpCall(port, 'POST', `/api/teacher/approve-student/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const reqUploadCardRes = await httpCall(port, 'POST', `/api/teacher/reject-student-card/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const studentDashboardAlertHtml = await httpCall(port, 'GET', '/student', {
+      jar: stuCardJar
+    });
+
+    const ownProfileHtml = await httpCall(port, 'GET', '/profile?role=H%E1%BB%8Dc%20sinh', {
+      jar: stuCardJar
+    });
+    const cardPng = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D]);
+    const cardMp = buildMultipartFormData('cardFile', 'student_id_card_v41.png', 'image/png', cardPng);
+    const upCardProfileRes = await httpCall(port, 'POST', '/api/auth/profile/student-card', {
+      jar: stuCardJar,
+      headers: {
+        'Content-Type': cardMp.contentType,
+        'x-tab-role': encodeURIComponent('Học sinh')
+      },
+      body: cardMp.buffer
+    });
+    if (upCardProfileRes.json?.cardUrl) {
+      createdFiles.push(path.resolve(__dirname, '../../public/uploads/cards', path.basename(upCardProfileRes.json.cardUrl)));
+    }
+
+    const rosterAfterUpload = await httpCall(port, 'GET', '/api/teacher/class-roster?lop=10%2F1', {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const stuInRoster = (rosterAfterUpload.json?.students || []).find(s => Number(s.MaNguoiDung) === Number(stuIdForCard));
+    const teacherInspectProfile = await httpCall(port, 'GET', `/profile/${stuIdForCard}?role=Gi%C3%A1o%20vi%C3%AAn`, {
+      jar: sharedJar
+    });
+
+    const approveCardRes = await httpCall(port, 'POST', `/api/teacher/approve-student/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const dbAfterApprove = await pool.request()
+      .input('uid', sql.Int, stuIdForCard)
+      .query('SELECT AnhTheHocSinh, TrangThaiXacThucThe FROM NguoiDung WHERE MaNguoiDung = @uid');
+
+    assertTest(
+      'YC-12',
+      'Chặn duyệt khi thiếu ảnh thẻ -> GV yêu cầu tải thẻ -> HS thấy thông báo & upload -> GV kiểm tra xác thực thành công',
+      approveMissingCardRes.status === 400 && approveMissingCardRes.json?.missingCard === true &&
+      reqUploadCardRes.status === 200 && reqUploadCardRes.json?.trangThaiXacThucThe === 'Yêu cầu cung cấp ảnh thẻ' &&
+      studentDashboardAlertHtml.status === 200 && studentDashboardAlertHtml.text.includes('studentCardRequestBanner') &&
+      ownProfileHtml.status === 200 && ownProfileHtml.text.includes('btnPickStudentCardFile') &&
+      upCardProfileRes.status === 200 && upCardProfileRes.json?.trangThaiXacThucThe === 'Chờ duyệt thẻ' &&
+      Boolean(stuInRoster && stuInRoster.AnhTheHocSinh === upCardProfileRes.json.cardUrl) &&
+      teacherInspectProfile.status === 200 &&
+      teacherInspectProfile.text.includes(upCardProfileRes.json.cardUrl) &&
+      teacherInspectProfile.text.includes('btnApproveStudentCard') &&
+      reloadTeacherHtml.text.includes('openStudentCardModal(${s.MaNguoiDung})') &&
+      approveCardRes.status === 200 &&
+      dbAfterApprove.recordset[0]?.TrangThaiXacThucThe === 'Đã xác thực (GVCN duyệt)',
+      `missing=${approveMissingCardRes.status}, req=${reqUploadCardRes.status}, up=${upCardProfileRes.status}, approve=${approveCardRes.status}`
+    );
+
+    // -------------------------------------------------------------------------
+    // YC 13: Luồng mở khóa thử thách nâng cao (DF-02) & Theo dõi tiến độ từng học sinh (KTĐG.01)
+    // -------------------------------------------------------------------------
+    const initialProjRes = await httpCall(port, 'GET', '/api/projects', {
+      jar: stuCardJar,
+      headers: { 'x-tab-role': encodeURIComponent('Học sinh') }
+    });
+    const initP1 = (initialProjRes.json?.projects || []).find(p => Number(p.MaDuAn) === 1);
+    const initP2 = (initialProjRes.json?.projects || []).find(p => Number(p.MaDuAn) === 2);
+    const initP4 = (initialProjRes.json?.projects || []).find(p => Number(p.MaDuAn) === 4);
+
+    // Học sinh mới thử nộp thẳng Dự án #2 khi chưa đạt #1 -> bị chặn HTTP 403 (DF-02)
+    const lockedSubmitRes = await httpCall(port, 'POST', '/api/submissions', {
+      jar: stuCardJar,
+      headers: { 'x-tab-role': encodeURIComponent('Học sinh') },
+      body: {
+        maDuAn: 2,
+        codeDirect: 'print("17.24")',
+        filename: 'locked_try.py',
+        videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+      }
+    });
+
+    // Tạo bài nộp Dự án #1 và Giáo viên chốt điểm Đạt -> Tự động mở khóa #2, vẫn khóa #4 (Trung bình)
+    const insSub1 = await pool.request()
+      .input('uid', sql.Int, stuIdForCard)
+      .query(`
+        INSERT INTO BaiNop (MaNguoiDung, MaDuAn, MaNguon, VideoVanHanh, TrangThai)
+        OUTPUT INSERTED.MaBaiNop
+        VALUES (@uid, 1, 'uploads/submissions/df02_test.py', 'https://youtu.be/dQw4w9WgXcQ', N'Chờ duyệt Video')
+      `);
+    const sub1Id = insSub1.recordset[0].MaBaiNop;
+    await pool.request()
+      .input('subId', sql.Int, sub1Id)
+      .query(`
+        INSERT INTO KetQuaDiem (MaBaiNop, DiemCode, KetQuaCode)
+        VALUES (@subId, 10.0, N'Đạt')
+      `);
+
+    const gradeRes = await httpCall(port, 'POST', '/api/teacher/grade', {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') },
+      body: { maBaiNop: sub1Id, ketQuaVideo: 'Đạt', tongDiem: 9.5, nhanXet: 'Hoàn thành xuất sắc DF-02!' }
+    });
+
+    const afterPassP1Res = await httpCall(port, 'GET', '/api/projects', {
+      jar: stuCardJar,
+      headers: { 'x-tab-role': encodeURIComponent('Học sinh') }
+    });
+    const afterP2 = (afterPassP1Res.json?.projects || []).find(p => Number(p.MaDuAn) === 2);
+    const afterP4 = (afterPassP1Res.json?.projects || []).find(p => Number(p.MaDuAn) === 4);
+
+    // Giáo viên gọi API theo dõi tiến độ chi tiết của đúng học sinh này + mở hồ sơ học sinh
+    const teacherStuProgRes = await httpCall(port, 'GET', `/api/teacher/students/${stuIdForCard}/progress`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const progSummary = teacherStuProgRes.json?.summary || {};
+    const progItems = teacherStuProgRes.json?.projectProgress || [];
+    const progP1 = progItems.find(p => Number(p.MaDuAn) === 1);
+    const progP2 = progItems.find(p => Number(p.MaDuAn) === 2);
+    const progP4 = progItems.find(p => Number(p.MaDuAn) === 4);
+
+    const profileProgHtml = await httpCall(port, 'GET', `/profile/${stuIdForCard}?role=Gi%C3%A1o%20vi%C3%AAn`, {
+      jar: sharedJar
+    });
+
+    assertTest(
+      'YC-13',
+      'Mở khóa thử thách tăng dần DF-02 (#1->#2->#4->#5->#3) & Theo dõi tiến độ từng học sinh (KTĐG.01)',
+      initP1?.isUnlocked === true && initP2?.isUnlocked === false && initP4?.isUnlocked === false &&
+      lockedSubmitRes.status === 403 &&
+      gradeRes.status === 200 && gradeRes.json?.df02_unlocked === true &&
+      (gradeRes.json?.unlockedProjects || []).some(p => Number(p.maDuAn) === 2) &&
+      afterP2?.isUnlocked === true && afterP4?.isUnlocked === false &&
+      teacherStuProgRes.status === 200 && progSummary.soDuAnDat === 1 && progSummary.soDuAnDaMoKhoa === 2 &&
+      progP1?.statusLabel === 'Hoàn thành' && progP2?.statusLabel === 'Đã mở khóa — Sẵn sàng' && progP4?.isUnlocked === false &&
+      reloadStudentHtml.text.includes('df02ProgressionStepper') &&
+      reloadTeacherHtml.text.includes('openStudentProgressModal') &&
+      profileProgHtml.status === 200 && profileProgHtml.text.includes('studentProfileProgressSection'),
+      `lockedSubmit=${lockedSubmitRes.status}, unlockedP2=${afterP2?.isUnlocked}, unlockedP4=${afterP4?.isUnlocked}, prog=${progSummary.soDuAnDat}/${progSummary.tongSoDuAn}`
+    );
+
   } finally {
     // Cleanup DB test records & files
     try {
@@ -534,6 +694,8 @@ async function runTests() {
         await pool.request().input('id', sql.Int, createdExamSubId).query(`DELETE FROM BaiNop WHERE MaBaiNop = @id`);
       }
       for (const uid of createdUserIds) {
+        await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM KetQuaDiem WHERE MaBaiNop IN (SELECT MaBaiNop FROM BaiNop WHERE MaNguoiDung = @uid)`);
+        await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM BaiNop WHERE MaNguoiDung = @uid`);
         await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM NguoiDung WHERE MaNguoiDung = @uid`);
       }
     } catch (cleanErr) {

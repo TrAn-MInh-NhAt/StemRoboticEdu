@@ -669,6 +669,61 @@ router.post('/profile/avatar', (req, res) => {
   });
 });
 
+// POST /api/auth/profile/student-card - Học sinh tải lên ảnh thẻ học sinh/sinh viên để giáo viên duyệt vào lớp (QTHT.02)
+router.post('/profile/student-card', (req, res) => {
+  const user = getReqUser(req);
+
+  if (!user) {
+    return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để tải ảnh thẻ học sinh' });
+  }
+
+  uploadCard.single('cardFile')(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ success: false, message: uploadErr.message || 'Lỗi tải tệp ảnh thẻ học sinh' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Vui lòng chọn tệp ảnh thẻ hợp lệ từ máy tính' });
+    }
+
+    const cardUrl = `/public/uploads/cards/${req.file.filename}`;
+    const nextCardStatus = 'Chờ duyệt thẻ';
+    try {
+      const pool = getPool();
+      await pool.request()
+        .input('id', sql.Int, user.MaNguoiDung)
+        .input('anhThe', sql.VarChar(255), cardUrl)
+        .input('xacThuc', sql.NVarChar(50), nextCardStatus)
+        .query(`
+          UPDATE NguoiDung
+          SET AnhTheHocSinh = @anhThe,
+              TrangThaiXacThucThe = @xacThuc
+          WHERE MaNguoiDung = @id
+        `);
+
+      if (req.session) {
+        if (req.session.user && req.session.user.MaNguoiDung === user.MaNguoiDung) {
+          req.session.user.AnhTheHocSinh = cardUrl;
+          req.session.user.TrangThaiXacThucThe = nextCardStatus;
+        }
+        if (req.session.roleUsers && user.VaiTro && req.session.roleUsers[user.VaiTro]) {
+          req.session.roleUsers[user.VaiTro].AnhTheHocSinh = cardUrl;
+          req.session.roleUsers[user.VaiTro].TrangThaiXacThucThe = nextCardStatus;
+        }
+      }
+
+      return res.json({
+        success: true,
+        cardUrl,
+        trangThaiXacThucThe: nextCardStatus,
+        message: 'Đã tải lên ảnh thẻ học sinh! Hồ sơ đã được gửi tới Giáo viên chủ nhiệm để xem và xác thực vào lớp.'
+      });
+    } catch (err) {
+      console.error('Lỗi lưu ảnh thẻ học sinh:', err.message);
+      return res.status(500).json({ success: false, message: 'Lỗi server khi lưu ảnh thẻ học sinh' });
+    }
+  });
+});
+
 // POST /api/auth/profile - Cập nhật thông tin cá nhân và đồng bộ Session
 router.post('/profile', async (req, res) => {
   const user = getReqUser(req);
@@ -677,7 +732,7 @@ router.post('/profile', async (req, res) => {
     return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để thực hiện thao tác này' });
   }
 
-  const { hoTen, email, soDienThoai, anhDaiDien, matKhauHienTai, matKhauMoi } = req.body;
+  const { hoTen, email, soDienThoai, anhDaiDien, anhTheHocSinh, matKhauHienTai, matKhauMoi } = req.body;
   const userId = user.MaNguoiDung;
 
   // Chặn học sinh tự ý đổi Email đăng nhập qua API (QTHT.02)
@@ -751,17 +806,49 @@ router.post('/profile', async (req, res) => {
         `);
     }
 
+    let updatedCardUrl = undefined;
+    let updatedCardStatus = undefined;
+    if (user.VaiTro === 'Học sinh' && typeof anhTheHocSinh === 'string' && anhTheHocSinh.trim().length > 0) {
+      const cleanCardUrl = anhTheHocSinh.trim();
+      const curCardRes = await pool.request()
+        .input('id', sql.Int, userId)
+        .query('SELECT AnhTheHocSinh, TrangThaiXacThucThe FROM NguoiDung WHERE MaNguoiDung = @id');
+      const curRow = curCardRes.recordset[0];
+      if (!curRow || (curRow.AnhTheHocSinh || '').trim() !== cleanCardUrl) {
+        updatedCardUrl = cleanCardUrl;
+        updatedCardStatus = 'Chờ duyệt thẻ';
+        await pool.request()
+          .input('id', sql.Int, userId)
+          .input('anhThe', sql.VarChar(255), cleanCardUrl)
+          .input('xacThuc', sql.NVarChar(50), updatedCardStatus)
+          .query(`
+            UPDATE NguoiDung
+            SET AnhTheHocSinh = @anhThe,
+                TrangThaiXacThucThe = @xacThuc
+            WHERE MaNguoiDung = @id
+          `);
+      }
+    }
+
     // ĐỒNG BỘ LẠI SESSION NẾU CÓ
     if (req.session) {
       if (req.session.user && req.session.user.MaNguoiDung === userId) {
         req.session.user.HoTen = hoTen.trim();
         req.session.user.SoDienThoai = soDienThoai ? soDienThoai.trim() : null;
         req.session.user.AnhDaiDien = anhDaiDien ? anhDaiDien.trim() : null;
+        if (updatedCardUrl !== undefined) {
+          req.session.user.AnhTheHocSinh = updatedCardUrl;
+          req.session.user.TrangThaiXacThucThe = updatedCardStatus;
+        }
       }
       if (req.session.roleUsers && user.VaiTro && req.session.roleUsers[user.VaiTro]) {
         req.session.roleUsers[user.VaiTro].HoTen = hoTen.trim();
         req.session.roleUsers[user.VaiTro].SoDienThoai = soDienThoai ? soDienThoai.trim() : null;
         req.session.roleUsers[user.VaiTro].AnhDaiDien = anhDaiDien ? anhDaiDien.trim() : null;
+        if (updatedCardUrl !== undefined) {
+          req.session.roleUsers[user.VaiTro].AnhTheHocSinh = updatedCardUrl;
+          req.session.roleUsers[user.VaiTro].TrangThaiXacThucThe = updatedCardStatus;
+        }
       }
     }
 
@@ -773,7 +860,9 @@ router.post('/profile', async (req, res) => {
         HoTen: hoTen.trim(),
         VaiTro: user.VaiTro,
         SoDienThoai: soDienThoai ? soDienThoai.trim() : null,
-        AnhDaiDien: anhDaiDien ? anhDaiDien.trim() : null
+        AnhDaiDien: anhDaiDien ? anhDaiDien.trim() : null,
+        AnhTheHocSinh: updatedCardUrl,
+        TrangThaiXacThucThe: updatedCardStatus
       }
     });
 
