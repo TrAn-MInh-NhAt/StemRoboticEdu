@@ -2,12 +2,59 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Release-v4.0.0-047857?style=for-the-badge&logo=git&logoColor=white" alt="Release v4.0.0" />
+  <img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="License: MIT" />
   <img src="https://img.shields.io/badge/Node.js-Express%20%2B%20EJS-339933?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js Express EJS" />
   <img src="https://img.shields.io/badge/FastAPI-Judge%20Engine%20%3A5000-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI Judge Engine" />
   <img src="https://img.shields.io/badge/SQL%20Server-StemRoboticDB__V2-CC292B?style=for-the-badge&logo=microsoft-sql-server&logoColor=white" alt="SQL Server" />
   <img src="https://img.shields.io/badge/HTTP%20%26%20HTTPS-Port%2080%20%7C%20443-5A52FF?style=for-the-badge" alt="Dual-Port 80 & 443" />
   <img src="https://img.shields.io/badge/IPO%20Modules-27%2F27%20(100%25)-0B0F19?style=for-the-badge" alt="27/27 Modules" />
 </p>
+
+---
+
+## HƯỚNG DẪN TẢI VỀ VÀ MỞ WEB TRONG 3 BƯỚC (QUICK START)
+
+Dự án được phát hành dưới giấy phép mã nguồn mở **[MIT License](LICENSE)**, đóng gói sẵn bộ cài đặt 1-Click cho Windows và bộ cấu hình Docker để bất kỳ ai tải về từ GitHub cũng có thể khởi chạy ngay trong vài phút.
+
+### Yêu cầu môi trường
+- **Chạy trực tiếp trên Windows:** Node.js 18+ (khuyên dùng v20 LTS), Python 3.10+ (chọn *Add Python to PATH* khi cài), Microsoft SQL Server Express (`localhost\SQLEXPRESS`).
+- **Hoặc chạy bằng Docker (Windows / macOS / Linux):** Chỉ cần cài sẵn **Docker Desktop** (không cần cài riêng Node.js, Python hay SQL Server).
+
+### Cách 1 — Cài đặt và Mở web 1-Click trên Windows (Khuyên dùng)
+1. **Bước 1 — Tải mã nguồn về máy:**
+   ```bash
+   git clone https://github.com/TrAn-MInh-NhAt/StemRoboticEdu.git
+   cd StemRoboticEdu
+   ```
+   *(Hoặc bấm nút **Code → Download ZIP** trên GitHub rồi giải nén ra thư mục bất kỳ).*
+2. **Bước 2 — Cài đặt tự động 1 lần đầu:**
+   - Nhấp đúp chuột vào tệp **[Cai_Dat_He_Thong.bat](Cai_Dat_He_Thong.bat)** tại thư mục gốc.
+   - Kịch bản sẽ tự động kiểm tra Node.js/Python, tạo tệp `.env` từ `.env.example`, chạy `npm install` trong `server/`, tạo `judge_engine\venv` và cài FastAPI, khởi tạo CSDL `StemRoboticDB_V2` qua `sqlcmd` (nếu có) và nạp sẵn toàn bộ giáo trình, bài tập, TestCase cùng tài khoản mẫu.
+3. **Bước 3 — Mở trang web:**
+   - Nhấp đúp chuột vào tệp **[Start_STEM_Robotic.bat](Start_STEM_Robotic.bat)** *(hoặc nhấp đúp [Tao_Icon_Desktop.bat](Tao_Icon_Desktop.bat) để tạo biểu tượng lối tắt ngoài Desktop)*.
+   - Hệ thống tự khởi động Judge Engine (`:5000`) và Web Server (`:80` & `:443`), sau đó tự mở trình duyệt tại **`http://localhost`** (hỗ trợ cả **`https://localhost`**). Khi kết thúc, nhấn phím `Enter` để tự dọn sạch mọi cổng.
+
+### Cách 2 — Chạy trọn gói 1 lệnh bằng Docker (Windows / macOS / Linux)
+1. Tải mã nguồn và giải nén (hoặc `git clone`).
+2. Mở Terminal tại thư mục gốc dự án và chạy 1 lệnh duy nhất:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Đợi container SQL Server khởi tạo xong (khoảng 30–60 giây cho lần đầu) rồi mở trình duyệt tại **`http://localhost`**. *(Tắt toàn bộ bằng lệnh `docker compose down`)*.
+
+### Tài khoản đăng nhập trải nghiệm nhanh (4 vai trò)
+
+| Vai trò | Họ và tên | Email đăng nhập | Mật khẩu | Trang đích |
+| :--- | :--- | :--- | :---: | :---: |
+| **Quản trị viên (Admin)** | Quản Trị Viên Hệ Thống | `admin@stemrobotic.edu.vn` | `123456` | `/admin` |
+| **Giáo viên (Teacher)** | TS. Đặng Hùng Vĩ | `gv.hungvi@stemrobotic.edu.vn` | `123456` | `/teacher` |
+| **Học sinh (Student)** | Trần Minh Nhật | `hs.minhnhat@stemrobotic.edu.vn` | `123456` | `/student` |
+| **Học sinh (Student)** | Phạm Kỳ Hải | `hs.kyhai@stemrobotic.edu.vn` | `123456` | `/student` |
+| **Khách truy cập** | Không cần tài khoản | Truy cập trực tiếp `http://localhost` | — | `/` |
+
+### Xử lý nhanh 2 lỗi thường gặp khi mới cài
+- **Trùng cổng `80` hoặc `443` (`EADDRINUSE`):** Do IIS, Skype hoặc tiến trình web cũ đang chiếm cổng. Mở PowerShell (Run as Administrator) chạy `Get-NetTCPConnection -LocalPort 80,443,5000 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }` rồi mở lại `Start_STEM_Robotic.bat`.
+- **Dịch vụ `SQL Server (SQLEXPRESS)` chưa bật:** Nhấn `Win + R` → gõ `services.msc` → tìm **`SQL Server (SQLEXPRESS)`** → chuột phải chọn **Start**. Nếu máy dùng tài khoản `sa` thay vì Windows Authentication, mở tệp `.env`, đổi `DB_TRUSTED_CONNECTION=false` và bỏ dấu `#` ở `DB_USER`, `DB_PASSWORD`.
 
 ---
 
@@ -19,6 +66,7 @@
 - **Giảng viên hướng dẫn:** TS. Đặng Hùng Vĩ
 - **Phiên bản phát hành:** `v4.0.0` (Tháng 12/2026)
 - **Kho lưu trữ:** [https://github.com/TrAn-MInh-NhAt/StemRoboticEdu](https://github.com/TrAn-MInh-NhAt/StemRoboticEdu)
+- **Giấy phép mã nguồn mở:** [MIT License](LICENSE)
 - **Tài liệu hướng dẫn sử dụng đầy đủ (Word):** [Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx](Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx)
 
 ### Danh sách 05 thành viên nhóm thực hiện

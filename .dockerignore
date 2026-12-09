@@ -1,0 +1,13 @@
+node_modules
+server/node_modules
+judge_engine/venv
+venv
+.venv
+.git
+.gitignore
+.env
+server/certs
+cloudflared.exe
+*.docx
+*.log
+_tmp_*
