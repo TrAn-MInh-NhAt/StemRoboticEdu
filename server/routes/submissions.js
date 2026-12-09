@@ -225,21 +225,57 @@ router.get('/projects/:id', isLoggedIn, async (req, res) => {
         ORDER BY bn.MaBaiNop DESC
       `);
 
-    // 5. Học liệu gợi ý liên quan TRỰC TIẾP tới dự án này (chỉ hiển thị tài liệu phục vụ đề bài)
+    // 5. Học liệu gợi ý liên quan TRỰC TIẾP tới dự án này (có fallback an toàn nếu DB chưa migrate 3 cột MaDuAn/VideoUrl/CodeMau)
     let materials = [];
     if (projectId) {
-      const matRes = await pool.request()
-        .input('maDuAn', sql.Int, projectId)
-        .input('maLoTrinh', sql.Int, project.MaLoTrinh)
-        .query(`
-          SELECT MaHocLieu, MaDuAn, TenHocLieu, LoaiHocLieu, NoiDung, DuongDanTep, VideoUrl, CodeMau
-          FROM HocLieu
-          WHERE (MaDuAn = @maDuAn OR (MaDuAn IS NULL AND MaLoTrinh = @maLoTrinh))
-            AND (TrangThai LIKE N'%xuất bản%' OR TrangThai = N'Xuất bản')
-          ORDER BY (CASE WHEN MaDuAn = @maDuAn THEN 0 ELSE 1 END), MaHocLieu ASC
-        `);
-      const specificMats = matRes.recordset.filter(m => m.MaDuAn === projectId);
-      materials = specificMats.length > 0 ? specificMats : matRes.recordset.slice(0, 3);
+      const colCheck = await pool.request().query(`
+        SELECT
+          COL_LENGTH('HocLieu', 'MaDuAn') AS hasMaDuAn,
+          COL_LENGTH('HocLieu', 'VideoUrl') AS hasVideoUrl,
+          COL_LENGTH('HocLieu', 'CodeMau') AS hasCodeMau
+      `);
+      const c = colCheck.recordset[0] || {};
+      const hasExtendedCols = Boolean(c.hasMaDuAn && c.hasVideoUrl && c.hasCodeMau);
+
+      if (hasExtendedCols) {
+        try {
+          const matRes = await pool.request()
+            .input('maDuAn', sql.Int, projectId)
+            .input('maLoTrinh', sql.Int, project.MaLoTrinh)
+            .query(`
+              SELECT MaHocLieu, MaDuAn, TenHocLieu, LoaiHocLieu, NoiDung, DuongDanTep, VideoUrl, CodeMau
+              FROM HocLieu
+              WHERE (MaDuAn = @maDuAn OR (MaDuAn IS NULL AND MaLoTrinh = @maLoTrinh))
+                AND (TrangThai LIKE N'%xuất bản%' OR TrangThai = N'Xuất bản')
+              ORDER BY (CASE WHEN MaDuAn = @maDuAn THEN 0 ELSE 1 END), MaHocLieu ASC
+            `);
+          const specificMats = matRes.recordset.filter(m => m.MaDuAn === projectId);
+          materials = specificMats.length > 0 ? specificMats : matRes.recordset.slice(0, 3);
+        } catch (extErr) {
+          console.warn('Fallback truy vấn HocLieu cơ bản:', extErr.message);
+          const fallbackRes = await pool.request()
+            .input('maLoTrinh', sql.Int, project.MaLoTrinh)
+            .query(`
+              SELECT MaHocLieu, TenHocLieu, LoaiHocLieu, NoiDung, DuongDanTep
+              FROM HocLieu
+              WHERE MaLoTrinh = @maLoTrinh
+                AND (TrangThai LIKE N'%xuất bản%' OR TrangThai = N'Xuất bản')
+              ORDER BY MaHocLieu ASC
+            `);
+          materials = fallbackRes.recordset.slice(0, 3);
+        }
+      } else {
+        const fallbackRes = await pool.request()
+          .input('maLoTrinh', sql.Int, project.MaLoTrinh)
+          .query(`
+            SELECT MaHocLieu, TenHocLieu, LoaiHocLieu, NoiDung, DuongDanTep
+            FROM HocLieu
+            WHERE MaLoTrinh = @maLoTrinh
+              AND (TrangThai LIKE N'%xuất bản%' OR TrangThai = N'Xuất bản')
+            ORDER BY MaHocLieu ASC
+          `);
+        materials = fallbackRes.recordset.slice(0, 3);
+      }
     }
 
     return res.json({
