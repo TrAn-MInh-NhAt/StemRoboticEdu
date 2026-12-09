@@ -49,6 +49,16 @@ function getUserId(req) {
 const getPostsHandler = async (req, res) => {
   try {
     const pool = getPool();
+    const userId = getUserId(req);
+    let votedSet = new Set();
+    if (userId) {
+      await ensureBinhChonTable(pool);
+      const voteRes = await pool.request()
+        .input('uid', sql.Int, userId)
+        .query('SELECT MaNoiDung FROM BinhChon WHERE MaNguoiDung = @uid');
+      votedSet = new Set(voteRes.recordset.map(r => r.MaNoiDung));
+    }
+
     const result = await pool.request().query(`
       SELECT 
         ndc.MaNoiDung, ndc.MaNoiDung AS MaThaoLuan, ndc.MaNguoiDung, ndc.MaDuAn, ndc.MaBaiNop,
@@ -78,6 +88,8 @@ const getPostsHandler = async (req, res) => {
         NgayTao: p.NgayDang || p.NgayTao,
         LuotThich: likes,
         SoLuotBinhChon: likes,
+        DaBinhChon: votedSet.has(p.MaNoiDung),
+        LaTacGia: userId ? (parseInt(p.MaNguoiDung, 10) === userId) : false,
         isTopTrending
       };
     });
@@ -181,10 +193,31 @@ const likePostHandler = async (req, res) => {
       .query('SELECT MaBinhChon FROM BinhChon WHERE MaNoiDung = @maNoiDung AND MaNguoiDung = @maNguoiDung');
 
     if (dupCheck.recordset.length > 0) {
-      return res.status(409).json({
-        success: false,
-        alreadyVoted: true,
-        message: 'Bạn đã bình chọn cho nội dung này rồi! Mỗi tài khoản chỉ được bình chọn 1 lần (TTCD.02).'
+      // Đã bình chọn trước đó -> Bấm lại để Bỏ bình chọn (Toggle Unvote)
+      await pool.request()
+        .input('maNoiDung', sql.Int, postId)
+        .input('maNguoiDung', sql.Int, userId)
+        .query('DELETE FROM BinhChon WHERE MaNoiDung = @maNoiDung AND MaNguoiDung = @maNguoiDung');
+
+      const unvoteRes = await pool.request()
+        .input('id', sql.Int, postId)
+        .query(`
+          UPDATE NoiDungCongDong
+          SET LuotThich = CASE WHEN ISNULL(LuotThich, 0) > 0 THEN ISNULL(LuotThich, 0) - 1 ELSE 0 END,
+              SoLuotBinhChon = CASE WHEN ISNULL(SoLuotBinhChon, 0) > 0 THEN ISNULL(SoLuotBinhChon, 0) - 1 ELSE 0 END
+          OUTPUT INSERTED.LuotThich, INSERTED.SoLuotBinhChon
+          WHERE MaNoiDung = @id
+        `);
+
+      const updatedLikes = unvoteRes.recordset[0].LuotThich;
+      return res.json({
+        success: true,
+        voted: false,
+        unvoted: true,
+        message: 'Đã bỏ bình chọn bài viết!',
+        likes: updatedLikes,
+        votes: updatedLikes,
+        isTopTrending: updatedLikes >= 20
       });
     }
 
@@ -206,6 +239,8 @@ const likePostHandler = async (req, res) => {
     const newLikes = result.recordset[0].LuotThich;
     return res.json({
       success: true,
+      voted: true,
+      unvoted: false,
       message: 'Bình chọn thành công! Cảm ơn đóng góp của bạn.',
       likes: newLikes,
       votes: newLikes,

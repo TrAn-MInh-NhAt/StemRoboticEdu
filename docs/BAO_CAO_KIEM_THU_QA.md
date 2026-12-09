@@ -228,9 +228,9 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
   - Tác giả bài viết gửi yêu cầu `POST /api/community/posts/:id/resolve`.
   - Kết quả: Server kiểm tra quyền sở hữu, cập nhật `TrangThai = N'Đã giải quyết'` -> **PASS**.
   - Người dùng lạ (không phải tác giả hoặc giáo viên) cố tình gửi yêu cầu resolve bài viết: Server từ chối với mã lỗi **HTTP 403 Forbidden** -> **PASS**.
-- **Kịch bản 3 (Chống tự bình chọn & bình chọn trùng lặp):**
+- **Kịch bản 3 (Chống tự bình chọn & Cơ chế Toggle Vote / Bỏ Vote):**
   - Tác giả cố tự bình chọn bài viết của chính mình (`POST /api/community/posts/:id/vote`): Server từ chối với **HTTP 403 Forbidden** (`selfVoteBlocked: true`) -> **PASS**.
-  - Người dùng khác bình chọn lần 1: Thành công (**HTTP 200**), bình chọn lần 2 cho cùng bài: Bị chặn **HTTP 409 Conflict** (`alreadyVoted: true`) -> **PASS**.
+  - Người dùng khác bình chọn lần 1: Thành công (**HTTP 200**, `voted: true`), bấm lại lần 2 để bỏ bình chọn: Thành công (**HTTP 200**, `unvoted: true`, số lượt bình chọn giảm đúng 1) -> **PASS**.
 
 ### 6.5. Theo dõi tiến độ lớp, Lọc lớp & Cảnh báo học sinh kẹt bài (KTĐG.01)
 - **Mục tiêu:** Cho phép giáo viên lọc theo lớp hoặc toàn bộ lớp, theo dõi `%` tiến độ thực tế và tự động phát hiện, tô đỏ cảnh báo học sinh không có tiến triển bài mới quá ngưỡng ngày quy định (`stuckDays`, mặc định `7` ngày).

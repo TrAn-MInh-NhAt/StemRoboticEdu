@@ -438,20 +438,22 @@ async function runEdgeCasesSuite() {
       `Mã HTTP: ${selfVoteRes.statusCode}, Thông báo: "${selfVoteRes.json ? selfVoteRes.json.message : ''}"`
     );
 
-    // 4.5 Người dùng khác bình chọn 1 lần thành công (200), bình chọn lần 2 bị chặn trùng lặp (409)
+    // 4.5 Người dùng khác bình chọn 1 lần thành công (voted=true) & bấm lại lần 2 để bỏ bình chọn (voted=false)
     const otherVoterId = testStudentId === 4 ? 3 : 4;
     const firstVoteRes = await makeRequest(port, 'POST', `/api/community/posts/${newPostId}/vote`, {
       'x-role': 'Student',
       'x-user-id': String(otherVoterId)
     });
-    const dupVoteRes = await makeRequest(port, 'POST', `/api/community/posts/${newPostId}/vote`, {
+    const unvoteRes = await makeRequest(port, 'POST', `/api/community/posts/${newPostId}/vote`, {
       'x-role': 'Student',
       'x-user-id': String(otherVoterId)
     });
 
-    assertTest('TTCĐ02-EDGE-05', 'Bình chọn hợp lệ 1 lần (200) & chặn bình chọn trùng lặp lần 2 (409)',
-      firstVoteRes.statusCode === 200 && dupVoteRes.statusCode === 409 && dupVoteRes.json && dupVoteRes.json.alreadyVoted === true,
-      `Lần 1: HTTP ${firstVoteRes.statusCode} | Lần 2: HTTP ${dupVoteRes.statusCode}`
+    assertTest('TTCĐ02-EDGE-05', 'Toggle Vote (bình chọn 200 -> voted:true) & Bỏ Vote (bấm lại 200 -> unvoted:true)',
+      firstVoteRes.statusCode === 200 && firstVoteRes.json && firstVoteRes.json.voted === true &&
+      unvoteRes.statusCode === 200 && unvoteRes.json && unvoteRes.json.voted === false && unvoteRes.json.unvoted === true &&
+      unvoteRes.json.likes === firstVoteRes.json.likes - 1,
+      `Vote 1: likes=${firstVoteRes.json?.likes} (voted=${firstVoteRes.json?.voted}) | Bỏ vote: likes=${unvoteRes.json?.likes} (unvoted=${unvoteRes.json?.unvoted})`
     );
 
     // Dọn dẹp bài đăng kiểm thử tạm để giữ sạch CSDL hiển thị Web

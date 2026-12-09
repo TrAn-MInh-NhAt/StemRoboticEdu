@@ -200,9 +200,17 @@
             </div>
 
             <div class="form-group" style="margin-bottom: 24px;">
-              <label for="inputAnhDaiDien" class="form-label">Đường dẫn ảnh đại diện (URL)</label>
-              <input type="url" id="inputAnhDaiDien" class="form-control" value="<%= profile.AnhDaiDien || '' %>" placeholder="https://example.com/avatar.jpg">
-              <small style="color: var(--c-text-dim); font-size: 0.78rem; display: block; margin-top: 4px;">Dán liên kết ảnh trực tiếp để làm ảnh đại diện trên hệ thống và bảng vinh danh</small>
+              <label for="inputAnhDaiDien" class="form-label">Ảnh đại diện (Tải từ máy hoặc dán URL)</label>
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px;">
+                <input type="file" id="inputAvatarFile" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;">
+                <button type="button" id="btnPickAvatarFile" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  Chọn ảnh từ máy tính (.jpg, .png, .webp)
+                </button>
+                <span id="avatarUploadStatus" style="font-size: 0.8rem; color: var(--c-text-dim); font-weight: 600;">Tối đa 3MB</span>
+              </div>
+              <input type="text" id="inputAnhDaiDien" class="form-control" value="<%= profile.AnhDaiDien || '' %>" placeholder="/public/uploads/avatars/... hoặc https://example.com/avatar.jpg">
+              <small style="color: var(--c-text-dim); font-size: 0.78rem; display: block; margin-top: 4px;">Bạn có thể tải trực tiếp tệp ảnh từ máy hoặc dán đường dẫn ảnh hợp lệ</small>
             </div>
 
             <!-- Divider Đổi Mật Khẩu -->
@@ -244,6 +252,52 @@
     const form = document.getElementById('profileForm');
     const alertBox = document.getElementById('profileAlert');
     const btnSave = document.getElementById('btnSaveProfile');
+    const inputAvatarFile = document.getElementById('inputAvatarFile');
+    const btnPickAvatarFile = document.getElementById('btnPickAvatarFile');
+    const avatarUploadStatus = document.getElementById('avatarUploadStatus');
+
+    function renderAvatarPreview(src) {
+      const box = document.getElementById('profileAvatarPreview');
+      if (!box) return;
+      if (src) {
+        box.innerHTML = `<img src="${src}" alt="Avatar" id="userAvatarImg" onerror="this.parentElement.innerHTML='<svg width=\\'54\\' height=\\'54\\' viewBox=\\'0 0 24 24\\' fill=\\'none\\' stroke=\\'#5A52FF\\' stroke-width=\\'2\\'><path d=\\'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\\'/><circle cx=\\'12\\' cy=\\'7\\' r=\\'4\\'/></svg>'">`;
+      }
+    }
+
+    if (btnPickAvatarFile && inputAvatarFile) {
+      btnPickAvatarFile.addEventListener('click', () => inputAvatarFile.click());
+      inputAvatarFile.addEventListener('change', async () => {
+        const file = inputAvatarFile.files && inputAvatarFile.files[0];
+        if (!file) return;
+        if (file.size > 3 * 1024 * 1024) {
+          showAlert('Ảnh đại diện vượt quá giới hạn 3MB. Vui lòng chọn ảnh nhỏ hơn.', false);
+          return;
+        }
+        btnPickAvatarFile.disabled = true;
+        if (avatarUploadStatus) avatarUploadStatus.textContent = 'Đang tải ảnh lên...';
+        try {
+          const fd = new FormData();
+          fd.append('avatarFile', file);
+          const upRes = await fetch('/api/auth/profile/avatar', { method: 'POST', body: fd });
+          const upData = await upRes.json();
+          if (upRes.ok && upData.success) {
+            document.getElementById('inputAnhDaiDien').value = upData.avatarUrl;
+            renderAvatarPreview(upData.avatarUrl);
+            if (avatarUploadStatus) avatarUploadStatus.textContent = 'Đã tải ảnh lên thành công!';
+            showAlert(upData.message || 'Tải ảnh đại diện thành công!', true);
+          } else {
+            if (avatarUploadStatus) avatarUploadStatus.textContent = 'Tải ảnh thất bại';
+            showAlert(upData.message || 'Không thể tải ảnh lên.', false);
+          }
+        } catch (err) {
+          if (avatarUploadStatus) avatarUploadStatus.textContent = 'Lỗi kết nối';
+          showAlert('Lỗi tải ảnh đại diện: ' + err.message, false);
+        } finally {
+          btnPickAvatarFile.disabled = false;
+          inputAvatarFile.value = '';
+        }
+      });
+    }
 
     function showAlert(msg, isSuccess) {
       alertBox.textContent = msg;
