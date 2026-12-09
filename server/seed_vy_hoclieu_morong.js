@@ -189,7 +189,7 @@ const HOC_LIEU_DATA = [
       + '3. Lap banh caster xoay tu do o phia truoc tao he thong can bang 3 diem.\n'
       + '4. Co dinh de pin va mach cau H L298N o tang 1, Arduino o tang 2.\n'
       + 'Yeu cau ky thuat: Trong tam xe phai nam o khoang giua hai banh chu dong.',
-    DuongDanTep: '/uploads/materials/video_lap_rap_khung_xe.mp4',
+    DuongDanTep: 'https://www.youtube.com/embed/I7IFsQ4tQU8',
     CoCanCapNhat: 0,
     TrangThai: 'Xuat ban',
   },

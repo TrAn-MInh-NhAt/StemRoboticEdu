@@ -192,6 +192,8 @@ router.get('/list', isLoggedIn, async (req, res) => {
         canEnter,
         statusLabel,
         blockReason,
+        hasSubmitted: Boolean(isSubmitted || isLockedByTab),
+        maBaiNop: sub ? sub.MaBaiNop : null,
         mySubmission: sub
       };
     });
@@ -864,10 +866,10 @@ router.get(['/analytics/df05-check', '/analytics/check-df05'], isTeacherOrAdmin,
       SELECT 
         da.MaDuAn, da.TenDuAn, da.MaLoTrinh, lt.TenLoTrinh,
         COUNT(bn.MaBaiNop) AS TongBaiNop,
-        SUM(CASE WHEN kq.KetQuaCode = N'Không đạt' OR kq.DiemCode < 5.0 THEN 1 ELSE 0 END) AS SoBaiLoi,
+        SUM(CASE WHEN kq.KetQuaCode = N'Không đạt' OR kq.DiemCode < 8.0 THEN 1 ELSE 0 END) AS SoBaiLoi,
         CAST(
           CASE WHEN COUNT(bn.MaBaiNop) > 0 
-               THEN (SUM(CASE WHEN kq.KetQuaCode = N'Không đạt' OR kq.DiemCode < 5.0 THEN 1.0 ELSE 0.0 END) / COUNT(bn.MaBaiNop)) * 100.0
+               THEN (SUM(CASE WHEN kq.KetQuaCode = N'Không đạt' OR kq.DiemCode < 8.0 THEN 1.0 ELSE 0.0 END) / COUNT(bn.MaBaiNop)) * 100.0
                ELSE 0.0 
           END AS DECIMAL(5,2)
         ) AS TyLeLoiPercent

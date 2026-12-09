@@ -552,10 +552,35 @@
                   <div class="terminal-code"><%= item.NoiDung %></div>
                 </div>
 
-                <% if (item.DuongDanTep) { %>
-                  <div style="margin-top: 10px; font-size: 12px; font-weight: 600;">
-                    Tài liệu gốc: <a href="<%= item.DuongDanTep %>" target="_blank" style="color: var(--c-primary);"><%= item.DuongDanTep %></a>
-                  </div>
+                <% if (item.DuongDanTep) {
+                  const ytMatch = String(item.DuongDanTep).match(/(?:youtu\.be\/|(?:youtube\.com|youtube-nocookie\.com)\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([a-zA-Z0-9_-]{11})/i);
+                  const ytEmbedUrl = ytMatch && ytMatch[1] ? `https://www.youtube.com/embed/${ytMatch[1]}?rel=0` : null;
+                  const ytWatchUrl = ytMatch && ytMatch[1] ? `https://www.youtube.com/watch?v=${ytMatch[1]}` : item.DuongDanTep;
+                %>
+                  <% if (ytEmbedUrl) { %>
+                    <div style="margin-top: 14px; background: #0B0F19; border: 2px solid #0B0F19; border-radius: 20px; overflow: hidden;">
+                      <div style="position: relative; aspect-ratio: 16/9; width: 100%;">
+                        <iframe
+                          src="<%= ytEmbedUrl %>"
+                          title="<%= item.TenHocLieu %>"
+                          frameborder="0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowfullscreen
+                          style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0;">
+                        </iframe>
+                      </div>
+                      <div style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; color: #F4F6F8; font-size: 12px;">
+                        <span style="font-family: 'JetBrains Mono', monospace; color: var(--c-telemetry);">VIDEO_EMBED_READY</span>
+                        <a href="<%= ytWatchUrl %>" target="_blank" rel="noopener" style="color: #FFFFFF; font-weight: 700; text-decoration: underline;">
+                          Mở trực tiếp trên YouTube
+                        </a>
+                      </div>
+                    </div>
+                  <% } else { %>
+                    <div style="margin-top: 10px; font-size: 12px; font-weight: 600;">
+                      Tài liệu gốc: <a href="<%= item.DuongDanTep %>" target="_blank" style="color: var(--c-primary);"><%= item.DuongDanTep %></a>
+                    </div>
+                  <% } %>
                 <% } %>
               </article>
             <% }) %>

@@ -434,6 +434,8 @@
           if (data.devMode && data.demoOtp) {
             document.getElementById('regDemoOtpBox').style.display = 'block';
             document.getElementById('dispRegDemoOtp').textContent = data.demoOtp;
+          } else {
+            document.getElementById('regDemoOtpBox').style.display = 'none';
           }
         } else {
           otpAlert.style.background = 'var(--c-error-bg)';
@@ -642,11 +644,26 @@
 
         if (res.ok && data.success) {
           currentResetEmail = data.email;
-          document.getElementById('dispDemoOtp').textContent = data.otp;
-          document.getElementById('inputOtpCode').value = data.otp;
+          const demoBox = document.getElementById('demoOtpBox');
+          if (data.devMode && data.otp) {
+            demoBox.style.display = 'block';
+            document.getElementById('dispDemoOtp').textContent = data.otp;
+            document.getElementById('inputOtpCode').value = data.otp;
+          } else {
+            demoBox.style.display = 'none';
+            document.getElementById('inputOtpCode').value = '';
+            resetAlert.style.display = 'block';
+            resetAlert.style.background = 'rgba(4, 120, 87, 0.1)';
+            resetAlert.style.color = '#047857';
+            resetAlert.textContent = data.message || `Mã OTP 6 số đã được gửi tới Gmail ${data.email}.`;
+          }
           stepForgotEmail.style.display = 'none';
           stepResetPass.style.display = 'block';
-          document.getElementById('inputNewPassword').focus();
+          if (data.devMode) {
+            document.getElementById('inputNewPassword').focus();
+          } else {
+            document.getElementById('inputOtpCode').focus();
+          }
         } else {
           forgotAlert.textContent = data.message || 'Không tìm thấy tài khoản.';
           forgotAlert.style.display = 'block';

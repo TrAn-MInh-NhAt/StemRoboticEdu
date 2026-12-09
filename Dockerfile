@@ -27,10 +27,10 @@ RUN python3 -m venv /app/judge_engine/venv \
 # 3. Sao chép mã nguồn dự án
 COPY . .
 
-# Đảm bảo thư mục uploads tồn tại
-RUN mkdir -p /app/server/uploads/submissions /app/server/uploads/exams /app/public/uploads
+# Đảm bảo thư mục uploads tồn tại (code, exam, ảnh đại diện, ảnh thẻ học sinh)
+RUN mkdir -p /app/server/uploads/submissions /app/server/uploads/exams /app/public/uploads/avatars /app/public/uploads/cards
 
 EXPOSE 80 443 5000
 
-# Khởi chạy đồng thời: seed dữ liệu (idempotent) + Judge Engine (:5000) + Web Server (:80/:443)
-CMD ["/bin/sh", "-c", "node /app/server/seed_full_curriculum.js || true; node /app/server/seed_team_data.js || true; (cd /app/judge_engine && /app/judge_engine/venv/bin/uvicorn main:app --host 0.0.0.0 --port 5000) & exec node /app/server/server.js"]
+# Khởi chạy đồng thời: seed dữ liệu + chuẩn hóa v4.1 (idempotent) + Judge Engine (:5000) + Web Server (:80/:443)
+CMD ["/bin/sh", "-c", "node /app/server/seed_full_curriculum.js || true; node /app/server/seed_team_data.js || true; node /app/server/scripts/migrate_v41_requirements.js || true; (cd /app/judge_engine && /app/judge_engine/venv/bin/uvicorn main:app --host 0.0.0.0 --port 5000) & exec node /app/server/server.js"]

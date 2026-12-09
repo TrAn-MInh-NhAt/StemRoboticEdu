@@ -758,12 +758,14 @@
             `;
           }
 
-          const roleControlHtml = u.VaiTro === 'Admin'
+          const roleControlHtml = (u.MaNguoiDung === 1 || u.VaiTro === 'Admin')
             ? `<span class="badge ${roleBadge}">Admin</span>`
-            : `<select class="form-control" style="padding: 4px 10px; font-size: 0.82rem; font-weight: 700; min-width: 120px;" onchange="changeUserRole(${u.MaNguoiDung}, this.value, this)">
-                 <option value="Học sinh" ${u.VaiTro === 'Học sinh' ? 'selected' : ''}>Học sinh</option>
-                 <option value="Giáo viên" ${u.VaiTro === 'Giáo viên' ? 'selected' : ''}>Giáo viên</option>
-               </select>`;
+            : `<div style="display:flex; align-items:center; gap:6px;">
+                 <select class="form-control" data-role-select="${u.MaNguoiDung}" title="Đổi vai trò người dùng" style="padding: 4px 10px; font-size: 0.82rem; font-weight: 700; min-width: 115px;" onchange="changeUserRole(${u.MaNguoiDung}, this.value, this)">
+                   <option value="Học sinh" ${u.VaiTro === 'Học sinh' ? 'selected' : ''}>Học sinh</option>
+                   <option value="Giáo viên" ${u.VaiTro === 'Giáo viên' ? 'selected' : ''}>Giáo viên</option>
+                 </select>
+               </div>`;
 
           tr.innerHTML = `
             <td><strong>${u.MaDinhDanhHS || ('#' + u.MaNguoiDung)}</strong></td>

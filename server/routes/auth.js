@@ -85,9 +85,9 @@ async function verifyEmailDeliverable(rawEmail) {
   return { valid: true, email };
 }
 
-async function sendOtpEmailIfConfigured(toEmail, hoTen, otpCode) {
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
+async function sendOtpEmailIfConfigured(toEmail, hoTen, otpCode, purpose = 'register') {
+  const smtpUser = String(process.env.SMTP_USER || '').trim();
+  const smtpPass = String(process.env.SMTP_PASS || '').replace(/\s+/g, '').trim();
   if (!smtpUser || !smtpPass) {
     return { sent: false, devMode: true };
   }
@@ -99,15 +99,24 @@ async function sendOtpEmailIfConfigured(toEmail, hoTen, otpCode) {
     auth: { user: smtpUser, pass: smtpPass }
   });
 
+  const isReset = purpose === 'reset';
+  const subjectText = isReset
+    ? `[STEM Robotic Edu] Mã OTP khôi phục mật khẩu: ${otpCode}`
+    : `[STEM Robotic Edu] Mã OTP xác nhận đăng ký tài khoản: ${otpCode}`;
+  const headingText = isReset ? 'Khôi Phục Mật Khẩu Tài Khoản' : 'Xác Thực Đăng Ký Tài Khoản';
+  const actionText = isReset
+    ? 'Mã xác nhận OTP 6 số để đặt lại mật khẩu STEM Robotic Edu của bạn là:'
+    : 'Mã xác nhận OTP 6 số để hoàn tất tạo tài khoản STEM Robotic Edu của bạn là:';
+
   await transporter.sendMail({
     from: `"STEM Robotic Edu" <${smtpUser}>`,
     to: toEmail,
-    subject: `[STEM Robotic Edu] Mã OTP xác nhận đăng ký tài khoản: ${otpCode}`,
+    subject: subjectText,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 520px; padding: 20px; border: 2px solid #0B0F19; border-radius: 16px;">
-        <h2 style="color: #5A52FF; margin-top: 0;">Xác Thực Đăng Ký Tài Khoản</h2>
-        <p>Xin chào <strong>${hoTen}</strong>,</p>
-        <p>Mã xác nhận OTP 6 số để hoàn tất tạo tài khoản STEM Robotic Edu của bạn là:</p>
+        <h2 style="color: #5A52FF; margin-top: 0;">${headingText}</h2>
+        <p>Xin chào <strong>${hoTen || 'bạn'}</strong>,</p>
+        <p>${actionText}</p>
         <div style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0B0F19; background: #F4F6F8; padding: 14px 20px; text-align: center; border-radius: 10px; margin: 16px 0;">
           ${otpCode}
         </div>
@@ -175,8 +184,15 @@ router.post('/register/send-otp', async (req, res) => {
     const otpCode = String(Math.floor(100000 + Math.random() * 900000));
     let mailResult = { sent: false, devMode: true };
     try {
-      mailResult = await sendOtpEmailIfConfigured(cleanEmail, hoTen.trim(), otpCode);
+      mailResult = await sendOtpEmailIfConfigured(cleanEmail, hoTen.trim(), otpCode, 'register');
     } catch (smtpErr) {
+      const msgLower = String(smtpErr.message || '').toLowerCase();
+      if (smtpErr.code === 'EAUTH' || msgLower.includes('username and password') || msgLower.includes('invalid login')) {
+        return res.status(500).json({
+          success: false,
+          message: 'Lỗi xác thực Gmail SMTP (SMTP_USER / SMTP_PASS). Vui lòng kiểm tra lại Mật khẩu ứng dụng 16 ký tự trong tệp .env.'
+        });
+      }
       return res.status(400).json({
         success: false,
         invalidEmail: true,
@@ -514,6 +530,23 @@ router.post('/forgot-password', async (req, res) => {
     // Sinh mã OTP ngẫu nhiên 6 chữ số
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
+    let mailResult = { sent: false, devMode: true };
+    try {
+      mailResult = await sendOtpEmailIfConfigured(user.Email, user.HoTen, otp, 'reset');
+    } catch (smtpErr) {
+      const msgLower = String(smtpErr.message || '').toLowerCase();
+      if (smtpErr.code === 'EAUTH' || msgLower.includes('username and password') || msgLower.includes('invalid login')) {
+        return res.status(500).json({
+          success: false,
+          message: 'Lỗi xác thực Gmail SMTP (SMTP_USER / SMTP_PASS). Vui lòng kiểm tra lại Mật khẩu ứng dụng 16 ký tự trong tệp .env.'
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: `Không thể gửi mã OTP tới email "${user.Email}" (${smtpErr.message}).`
+      });
+    }
+
     // Lưu mã OTP vào session kèm thời hạn 10 phút
     req.session.resetOtp = {
       email: user.Email,
@@ -523,9 +556,13 @@ router.post('/forgot-password', async (req, res) => {
 
     return res.json({
       success: true,
-      message: 'Mã xác thực OTP 6 số đã được gửi thành công!',
+      emailSent: mailResult.sent,
+      devMode: mailResult.devMode,
+      message: mailResult.sent
+        ? `Mã xác nhận OTP 6 số đã được gửi tới Gmail ${user.Email}. Vui lòng kiểm tra hộp thư để nhập mã!`
+        : 'Mã xác thực OTP 6 số đã được khởi tạo (Chế độ SMTP cục bộ)!',
       email: user.Email,
-      otp: otp // Trả về mã OTP trên giao diện để tiện demo và chấm đồ án
+      otp: mailResult.devMode ? otp : undefined
     });
 
   } catch (err) {

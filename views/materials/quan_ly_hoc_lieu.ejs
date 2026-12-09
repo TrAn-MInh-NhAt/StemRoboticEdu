@@ -512,8 +512,14 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Đường dẫn tệp đính kèm / Video</label>
-            <input type="text" id="duongDanTep" class="form-control" placeholder="/uploads/materials/guide_tcrt5000.pdf">
+            <label class="form-label">Đường dẫn tệp đính kèm / Video YouTube</label>
+            <input type="text" id="duongDanTep" class="form-control" placeholder="https://www.youtube.com/watch?v=... hoặc /uploads/materials/..." oninput="updateVideoPreview(this.value)">
+          </div>
+
+          <div id="video-preview-wrap" style="display: none; margin-bottom: 18px; background: #0B0F19; border: 2px solid #0B0F19; border-radius: 16px; overflow: hidden;">
+            <div style="position: relative; aspect-ratio: 16/9; width: 100%;">
+              <iframe id="video-preview-iframe" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0;"></iframe>
+            </div>
           </div>
 
           <div class="form-group">
@@ -672,6 +678,25 @@
   </div>
 
   <script>
+    function toYoutubeEmbedUrl(url) {
+      if (!url) return '';
+      const match = String(url).trim().match(/(?:youtu\.be\/|(?:youtube\.com|youtube-nocookie\.com)\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([a-zA-Z0-9_-]{11})/i);
+      return (match && match[1]) ? ('https://www.youtube.com/embed/' + match[1] + '?rel=0') : '';
+    }
+
+    function updateVideoPreview(url) {
+      const wrap = document.getElementById('video-preview-wrap');
+      const iframe = document.getElementById('video-preview-iframe');
+      const embed = toYoutubeEmbedUrl(url);
+      if (embed && wrap && iframe) {
+        iframe.src = embed;
+        wrap.style.display = 'block';
+      } else if (wrap && iframe) {
+        iframe.src = '';
+        wrap.style.display = 'none';
+      }
+    }
+
     function checkLoaiHocLieuNotice(val) {
       const notice = document.getElementById('loai-notice');
       if (val === 'Sơ đồ 3D') {
