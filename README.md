@@ -335,7 +335,6 @@ node server/tests/full_system_test.js
 - [Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx](Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx): Tài liệu hướng dẫn sử dụng chi tiết kèm bộ ảnh chụp thực tế có mũi tên chú thích từng bước (`docs/images/annotated_steps/`).
 - [Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx](Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx): Bộ Slide thuyết trình bảo vệ cuối kỳ (12 slides chuẩn Widescreen 16:9).
 - [Bo_Test_Case_Chuan_STEM_Robotic.docx](Bo_Test_Case_Chuan_STEM_Robotic.docx): Tài liệu bộ TestCase chuẩn cho các dự án thực hành trên hệ thống.
-- [Sơ đồ hệ thống - Stem Trung học Cơ sở.drawio](S%C6%A1%20%C4%91%E1%BB%93%20h%E1%BB%87%20th%E1%BB%91ng%20-%20Stem%20Trung%20h%E1%BB%8Dc%20C%C6%A1%20s%E1%BB%9F.drawio) & [So_do_luong_DFD_Thao_MOD05_MOD06.drawio](So_do_luong_DFD_Thao_MOD05_MOD06.drawio): Sơ đồ luồng dữ liệu DFD chuẩn Gane & Sarson (mức 1 & mức 2).
 - [docs/DAC_TA_CSDL.md](docs/DAC_TA_CSDL.md): Đặc tả 12 bảng CSDL chuẩn hóa `StemRoboticDB_V2`.
 - [docs/NGHIEP_VU_HOC_LIEU.md](docs/NGHIEP_VU_HOC_LIEU.md): Đặc tả nghiệp vụ học liệu, sơ đồ chân linh kiện & `DF-05`.
 - [docs/THIET_KE_UI_UX.md](docs/THIET_KE_UI_UX.md): Đặc tả hệ thống thiết kế Neo-Brutalist & Responsive.

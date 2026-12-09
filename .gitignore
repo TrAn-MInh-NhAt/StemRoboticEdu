@@ -94,6 +94,7 @@ server/uploads/*
 
 # 8. External Binaries & Local Backups
 cloudflared.exe
+*.drawio
 *.drawio.bkp
 
 # 9. Documentation Assets

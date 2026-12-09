@@ -43,7 +43,7 @@ Hệ thống được phát triển tuần tự và khép kín qua 5 chặng ph�
 ### 3. Khởi động 1-Click Siêu tốc, Đóng gói Hoàn chỉnh & Tài liệu Báo cáo
 - Tối ưu [STEM_Robotic_App.ps1](STEM_Robotic_App.ps1): mở trình duyệt `http://localhost` tức thì (~1–2s), chạy nền song song kênh Public tức thì (`localhost.run`) và `Cloudflare Tunnel` có xác minh DNS `1.1.1.1` + `200 OK` chống lỗi `DNS_PROBE_FINISHED_NXDOMAIN`.
 - Hoàn thiện bộ đóng gói 1-Click Windows ([Cai_Dat_He_Thong.bat](Cai_Dat_He_Thong.bat)) và Docker ([Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml)) tích hợp tự động `migrate_v41_requirements.js`, thư mục uploads ảnh thẻ/avatar và tùy chọn biến môi trường SMTP.
-- Bổ sung bộ sản phẩm báo cáo cuối kỳ: [Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx](Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx) (ảnh có mũi tên chú thích), [Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx](Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx), [Bo_Test_Case_Chuan_STEM_Robotic.docx](Bo_Test_Case_Chuan_STEM_Robotic.docx) và bộ sơ đồ DFD chuẩn Gane & Sarson (`.drawio`).
+- Bổ sung bộ sản phẩm báo cáo cuối kỳ: [Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx](Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx) (ảnh có mũi tên chú thích), [Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx](Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx) và [Bo_Test_Case_Chuan_STEM_Robotic.docx](Bo_Test_Case_Chuan_STEM_Robotic.docx).
 
 ---
 
