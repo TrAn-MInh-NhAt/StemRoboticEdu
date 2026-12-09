@@ -34,7 +34,11 @@ router.get('/lookup', isLoggedIn, async (req, res) => {
     `;
 
     if (keyword) {
-      materialQuery += ` AND (hl.TenHocLieu LIKE @kw OR hl.NoiDung LIKE @kw OR hl.LoaiHocLieu LIKE @kw)`;
+      materialQuery += ` AND (
+        hl.TenHocLieu COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+        OR hl.NoiDung COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+        OR hl.LoaiHocLieu COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+      )`;
     }
     materialQuery += ` ORDER BY CASE WHEN hl.LoaiHocLieu = N'Linh kiện' THEN 1 ELSE 2 END, hl.MaHocLieu DESC`;
 
@@ -59,7 +63,12 @@ router.get('/lookup', isLoggedIn, async (req, res) => {
     `;
 
     if (keyword) {
-      tcQuery += ` AND (tc.GoiYSuaLoi LIKE @kw OR da.TenDuAn LIKE @kw OR tc.DuLieuDauVao LIKE @kw OR tc.KetQuaDauRa LIKE @kw)`;
+      tcQuery += ` AND (
+        tc.GoiYSuaLoi COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+        OR da.TenDuAn COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+        OR tc.DuLieuDauVao COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+        OR tc.KetQuaDauRa COLLATE Vietnamese_CI_AI LIKE @kw COLLATE Vietnamese_CI_AI
+      )`;
     }
     tcQuery += ` ORDER BY tc.MaTestCase DESC`;
 
@@ -261,24 +270,34 @@ async function handleToggleMaterialStatus(req, res) {
     const isCurrentlyHidden = (hl.TrangThai === 'Đã ẩn');
     const targetStatus = isCurrentlyHidden ? 'Xuất bản' : 'Đã ẩn';
 
-    // Nếu chuẩn bị Ẩn học liệu: Kiểm tra xem lộ trình có Dự án hoặc Bài thi đang hoạt động không
-    if (!isCurrentlyHidden && !force && hl.MaLoTrinh) {
-      const activeProjRes = await pool.request()
-        .input('maLoTrinh', sql.Int, hl.MaLoTrinh)
-        .query(`
-          SELECT COUNT(*) as ActiveProjects 
-          FROM DuAnBaiTap 
-          WHERE MaLoTrinh = @maLoTrinh AND TrangThai IN (N'Đang mở', N'Đang diễn ra', N'Đang hoạt động')
-        `);
+    // Nếu chuẩn bị Ẩn học liệu: Kiểm tra xem lộ trình có Dự án hoặc Bài thi đang mở không (QTHL.02)
+    if (!isCurrentlyHidden && !force) {
+      let activeProjectsCount = 0;
+      if (hl.MaLoTrinh) {
+        const activeProjRes = await pool.request()
+          .input('maLoTrinh', sql.Int, hl.MaLoTrinh)
+          .query(`
+            SELECT COUNT(*) as ActiveProjects 
+            FROM DuAnBaiTap 
+            WHERE MaLoTrinh = @maLoTrinh AND TrangThai IN (N'Đang mở', N'Đang diễn ra', N'Đang hoạt động')
+          `);
+        activeProjectsCount = activeProjRes.recordset[0].ActiveProjects || 0;
+      }
 
-      const activeProjectsCount = activeProjRes.recordset[0].ActiveProjects || 0;
+      const activeExamRes = await pool.request().query(`
+        SELECT COUNT(*) as ActiveExams
+        FROM BaiThi
+        WHERE TrangThai IN (N'Đang mở', N'Đang diễn ra')
+      `);
+      const activeExamsCount = activeExamRes.recordset[0].ActiveExams || 0;
 
-      if (activeProjectsCount > 0) {
+      if (activeProjectsCount > 0 || activeExamsCount > 0) {
         return res.json({
           success: false,
           requireConfirmation: true,
           activeProjectsCount,
-          message: `Lộ trình này hiện có ${activeProjectsCount} dự án đang mở cho học sinh nộp bài. Việc ẩn học liệu có thể ảnh hưởng đến kết quả làm bài của học sinh. Bạn có chắc chắn muốn ẩn học liệu này không?`
+          activeExamsCount,
+          message: `Hệ thống hiện có ${activeProjectsCount} dự án và ${activeExamsCount} kỳ thi đang mở. Việc ẩn học liệu có thể ảnh hưởng đến quá trình làm bài của học sinh. Bạn có chắc chắn muốn ẩn học liệu này không?`
         });
       }
     }

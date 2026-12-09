@@ -61,6 +61,9 @@ CREATE TABLE HocLieu (
     LoaiHocLieu NVARCHAR(50) NOT NULL, -- Tài liệu, Video, Sơ đồ 3D, Code mẫu, Linh kiện
     NoiDung NVARCHAR(MAX) NULL,
     DuongDanTep VARCHAR(255) NULL,
+    MaDuAn INT NULL,
+    VideoUrl VARCHAR(255) NULL,
+    CodeMau NVARCHAR(MAX) NULL,
     CoCanCapNhat BIT NOT NULL DEFAULT 0, -- Phục vụ DF-05: Gắn cờ khi >30% lớp mắc lỗi
     TrangThai NVARCHAR(30) NOT NULL DEFAULT N'Bản nháp',
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -177,6 +180,15 @@ CREATE TABLE BinhLuanThaoLuan (
     MaNguoiDung INT NOT NULL FOREIGN KEY REFERENCES NguoiDung(MaNguoiDung),
     NoiDung NVARCHAR(MAX) NOT NULL,
     NgayTao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 11.2. Bảng Bình chọn / Vote Cộng đồng (TTCĐ.02 - chống bình chọn trùng lặp)
+CREATE TABLE BinhChon (
+    MaBinhChon INT IDENTITY(1,1) PRIMARY KEY,
+    MaNoiDung INT NOT NULL FOREIGN KEY REFERENCES NoiDungCongDong(MaNoiDung) ON DELETE CASCADE,
+    MaNguoiDung INT NOT NULL FOREIGN KEY REFERENCES NguoiDung(MaNguoiDung),
+    ThoiDiemVote DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT UQ_BinhChon_NoiDung_User UNIQUE (MaNoiDung, MaNguoiDung)
 );
 
 -- 12. Bảng Hỗ trợ / Thông báo & Sự cố (ENT-11)

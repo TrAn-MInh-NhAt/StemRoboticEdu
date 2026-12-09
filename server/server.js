@@ -1,6 +1,9 @@
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 
 const express = require('express');
+const fs = require('fs');
+const http = require('http');
+const https = require('https');
 const path = require('path');
 const session = require('express-session');
 const { connectDB } = require('./config/db');
@@ -17,7 +20,8 @@ const judgeProxyRoutes = require('./routes/judgeProxy');
 const pageRoutes = require('./routes/pages');
 
 const app = express();
-const PORT = process.env.PORT || 80;
+const PORT = parseInt(process.env.PORT, 10) || 80;
+const HTTPS_PORT = parseInt(process.env.HTTPS_PORT, 10) || 443;
 
 // Body parsers
 app.use(express.json());
@@ -32,7 +36,12 @@ app.use(session({
   secret: process.env.SESSION_SECRET || 'stemrobotic_secret_2026',
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 86400000 }
+  cookie: {
+    maxAge: 86400000,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  }
 }));
 
 // Static files
@@ -47,6 +56,7 @@ app.use('/api/community', communityRoutes);
 app.use('/api/thaoluan', communityRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/exam', examRoutes);
+app.use('/api/exams', examRoutes);
 app.use('/api/materials', materialsRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/judge', judgeProxyRoutes);
@@ -62,14 +72,38 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('⚠️ [Cảnh báo Hệ thống] Đã bắt UnhandledRejection:', reason);
 });
 
-// Start server after DB connection
+// Start server after DB connection (Dual-Port HTTP:80 & HTTPS:443)
 (async () => {
   try {
     await connectDB();
     console.log('✅ Kết nối SQL Server thành công!');
-    app.listen(PORT, () => {
-      console.log(`🚀 Server đang chạy tại http://localhost:${PORT}`);
+
+    const httpServer = http.createServer(app);
+    httpServer.listen(PORT, () => {
+      console.log(`🚀 HTTP Server đang chạy tại http://localhost${PORT === 80 ? '' : ':' + PORT}`);
     });
+
+    const keyPath = path.join(__dirname, 'certs', 'localhost.key');
+    const certPath = path.join(__dirname, 'certs', 'localhost.crt');
+    if (fs.existsSync(keyPath) && fs.existsSync(certPath)) {
+      try {
+        const sslOptions = {
+          key: fs.readFileSync(keyPath),
+          cert: fs.readFileSync(certPath)
+        };
+        const httpsServer = https.createServer(sslOptions, app);
+        httpsServer.listen(HTTPS_PORT, () => {
+          console.log(`🔒 HTTPS Server đang chạy tại https://localhost${HTTPS_PORT === 443 ? '' : ':' + HTTPS_PORT}`);
+        });
+        httpsServer.on('error', (sslErr) => {
+          console.warn(`⚠️ Không thể mở cổng HTTPS ${HTTPS_PORT} (${sslErr.message}). Hệ thống tiếp tục chạy bình thường trên HTTP cổng ${PORT}.`);
+        });
+      } catch (sslInitErr) {
+        console.warn(`⚠️ Lỗi đọc chứng chỉ SSL (${sslInitErr.message}). Fallback chỉ chạy HTTP cổng ${PORT}.`);
+      }
+    } else {
+      console.warn(`⚠️ Thiếu chứng chỉ SSL tại server/certs/ (localhost.key / localhost.crt). Fallback chỉ chạy HTTP cổng ${PORT}.`);
+    }
   } catch (err) {
     console.error('❌ Lỗi kết nối SQL Server:', err.message);
     process.exit(1);

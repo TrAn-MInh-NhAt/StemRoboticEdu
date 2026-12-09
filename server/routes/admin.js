@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
 
 // Middleware xác thực quyền Admin
@@ -7,8 +8,8 @@ function requireAdmin(req, res, next) {
   if (req.session && req.session.user && req.session.user.VaiTro === 'Admin') {
     return next();
   }
-  // Cho phép header test nếu có x-admin-role
-  if (req.headers['x-admin-role'] === 'Admin') {
+  // Cho phép header test nếu có x-admin-role trong môi trường dev / automation test
+  if (process.env.NODE_ENV !== 'production' && req.headers['x-admin-role'] === 'Admin') {
     return next();
   }
   return res.status(403).json({ success: false, message: 'Quyền truy cập bị từ chối: Yêu cầu vai trò Admin.' });
@@ -80,6 +81,60 @@ router.get('/users', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Lỗi lấy danh sách người dùng:', err.message);
     return res.status(500).json({ success: false, message: 'Lỗi server khi lấy danh sách tài khoản' });
+  }
+});
+
+// 2b. POST /api/admin/users - Admin tạo tài khoản mới (Học sinh, Giáo viên, Admin)
+router.post('/users', requireAdmin, async (req, res) => {
+  const { hoTen, email, matKhau, vaiTro, lop } = req.body;
+
+  if (!hoTen || !hoTen.trim() || !email || !email.trim() || !matKhau) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ họ tên, email và mật khẩu' });
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email.trim())) {
+    return res.status(400).json({ success: false, message: 'Địa chỉ email không đúng định dạng' });
+  }
+
+  if (typeof matKhau !== 'string' || matKhau.length < 6) {
+    return res.status(400).json({ success: false, message: 'Mật khẩu phải có tối thiểu 6 ký tự' });
+  }
+
+  const validRoles = ['Học sinh', 'Giáo viên', 'Admin'];
+  const assignedRole = validRoles.includes(vaiTro) ? vaiTro : 'Học sinh';
+
+  try {
+    const pool = getPool();
+    const check = await pool.request()
+      .input('email', sql.NVarChar, email.trim())
+      .query('SELECT MaNguoiDung FROM NguoiDung WHERE Email = @email');
+
+    if (check.recordset.length > 0) {
+      return res.status(400).json({ success: false, message: 'Email này đã tồn tại trong hệ thống' });
+    }
+
+    const hashed = await bcrypt.hash(matKhau, 10);
+    const ins = await pool.request()
+      .input('hoTen', sql.NVarChar, hoTen.trim())
+      .input('email', sql.NVarChar, email.trim())
+      .input('matKhau', sql.VarChar(255), hashed)
+      .input('vaiTro', sql.NVarChar, assignedRole)
+      .input('lop', sql.NVarChar, assignedRole === 'Học sinh' ? (lop || '10/1') : null)
+      .query(`
+        INSERT INTO NguoiDung (HoTen, Email, MatKhau, VaiTro, Lop, TrangThai, TrangThaiXacThucThe)
+        OUTPUT INSERTED.MaNguoiDung, INSERTED.HoTen, INSERTED.Email, INSERTED.VaiTro, INSERTED.Lop, INSERTED.TrangThai
+        VALUES (@hoTen, @email, @matKhau, @vaiTro, @lop, N'Đang hoạt động', N'Đã duyệt')
+      `);
+
+    return res.status(201).json({
+      success: true,
+      message: `Đã tạo tài khoản ${assignedRole} "${hoTen.trim()}" thành công!`,
+      user: ins.recordset[0]
+    });
+  } catch (err) {
+    console.error('Lỗi Admin tạo tài khoản:', err.message);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi tạo tài khoản: ' + err.message });
   }
 });
 

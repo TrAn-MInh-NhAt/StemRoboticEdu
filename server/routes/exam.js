@@ -52,25 +52,49 @@ function getUserId(req) {
 }
 
 // =========================================================================
-// 1. GET /api/exam/active - Lấy bài thi đang mở (KTĐG.02)
+// 1. GET /api/exam/active - Lấy bài thi đang mở hoặc theo ?id=MaBaiThi (KTĐG.02)
 // =========================================================================
 router.get('/active', isLoggedIn, async (req, res) => {
   try {
     const pool = getPool();
     const studentId = parseInt(getUserId(req));
+    const requestedId = parseInt(req.query.id);
 
-    const result = await pool.request().query(`
-      SELECT TOP 1 MaBaiThi, MaNguoiDung, TenBaiThi, NoiDungDeThi, ThoiGianBatDau, ThoiGianKetThuc, ThoiLuong, SoLanChuyenTab, TrangThai
-      FROM BaiThi
-      WHERE TrangThai = N'Đang mở'
-      ORDER BY MaBaiThi DESC
-    `);
+    let result;
+    if (requestedId) {
+      result = await pool.request()
+        .input('id', sql.Int, requestedId)
+        .query(`
+          SELECT MaBaiThi, MaNguoiDung, TenBaiThi, NoiDungDeThi, ThoiGianBatDau, ThoiGianKetThuc, ThoiLuong, SoLanChuyenTab, TrangThai
+          FROM BaiThi
+          WHERE MaBaiThi = @id
+        `);
+    } else {
+      result = await pool.request().query(`
+        SELECT TOP 1 MaBaiThi, MaNguoiDung, TenBaiThi, NoiDungDeThi, ThoiGianBatDau, ThoiGianKetThuc, ThoiLuong, SoLanChuyenTab, TrangThai
+        FROM BaiThi
+        WHERE TrangThai = N'Đang mở'
+        ORDER BY MaBaiThi DESC
+      `);
+    }
 
     if (result.recordset.length === 0) {
       return res.status(404).json({ success: false, message: 'Hiện không có bài thi nào đang mở.' });
     }
 
     const exam = result.recordset[0];
+    if (requestedId) {
+      const now = new Date();
+      if (exam.TrangThai !== 'Đang mở') {
+        return res.status(403).json({ success: false, message: `Kỳ thi "${exam.TenBaiThi}" hiện đang ở trạng thái "${exam.TrangThai}", chưa thể vào phòng thi.` });
+      }
+      if (exam.ThoiGianBatDau && now < new Date(exam.ThoiGianBatDau)) {
+        return res.status(403).json({ success: false, message: 'Kỳ thi chưa tới thời gian bắt đầu.' });
+      }
+      if (exam.ThoiGianKetThuc && now > new Date(exam.ThoiGianKetThuc)) {
+        return res.status(403).json({ success: false, message: 'Kỳ thi đã hết thời gian làm bài.' });
+      }
+    }
 
     // Kiểm tra xem học sinh đã có bài nộp thi này chưa
     const subRes = await pool.request()
@@ -97,6 +121,257 @@ router.get('/active', isLoggedIn, async (req, res) => {
 });
 
 // =========================================================================
+// 1.1 GET /api/exam/list - Danh sách tất cả kỳ thi cho Học sinh (KTĐG.02)
+// =========================================================================
+router.get('/list', isLoggedIn, async (req, res) => {
+  try {
+    const pool = getPool();
+    const studentId = parseInt(getUserId(req));
+
+    const examsRes = await pool.request().query(`
+      SELECT bt.MaBaiThi, bt.TenBaiThi, bt.NoiDungDeThi, bt.ThoiGianBatDau, bt.ThoiGianKetThuc,
+             bt.ThoiLuong, bt.SoLanChuyenTab, bt.TrangThai, nd.HoTen AS TenGiaoVien
+      FROM BaiThi bt
+      LEFT JOIN NguoiDung nd ON bt.MaNguoiDung = nd.MaNguoiDung
+      ORDER BY bt.MaBaiThi DESC
+    `);
+
+    const subsRes = await pool.request()
+      .input('studentId', sql.Int, studentId)
+      .query(`
+        SELECT bn.MaBaiNop, bn.MaBaiThi, bn.SoLanChuyenTabHS, bn.TrangThai AS TrangThaiBaiNop, bn.ThoiGianNop,
+               kq.TongDiem, kq.DiemCode
+        FROM BaiNop bn
+        LEFT JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
+        WHERE bn.MaNguoiDung = @studentId AND bn.MaBaiThi IS NOT NULL
+        ORDER BY bn.MaBaiNop DESC
+      `);
+
+    const subMap = new Map();
+    for (const s of subsRes.recordset) {
+      if (!subMap.has(s.MaBaiThi)) subMap.set(s.MaBaiThi, s);
+    }
+
+    const now = new Date();
+    const exams = examsRes.recordset.map((ex) => {
+      const sub = subMap.get(ex.MaBaiThi) || null;
+      const maxSw = ex.SoLanChuyenTab || 3;
+      const isLockedByTab = sub && (String(sub.TrangThaiBaiNop || '').toLowerCase().includes('khóa') || (sub.SoLanChuyenTabHS || 0) > maxSw);
+      const isSubmitted = sub && (String(sub.TrangThaiBaiNop || '').includes('Đã nộp') || String(sub.TrangThaiBaiNop || '').includes('Đã chốt') || sub.TongDiem !== null);
+      const inTimeWindow = (!ex.ThoiGianBatDau || now >= new Date(ex.ThoiGianBatDau)) &&
+                           (!ex.ThoiGianKetThuc || now <= new Date(ex.ThoiGianKetThuc));
+
+      let canEnter = false;
+      let statusLabel = ex.TrangThai;
+      let blockReason = '';
+
+      if (isLockedByTab) {
+        statusLabel = 'Bị khóa (DF-06)';
+        blockReason = `Đã vượt quá giới hạn chuyển tab (${sub.SoLanChuyenTabHS}/${maxSw})`;
+      } else if (isSubmitted) {
+        statusLabel = 'Đã nộp bài';
+        blockReason = sub.TongDiem !== null ? `Đã hoàn thành (${sub.TongDiem}/10đ)` : 'Đã nộp bài thi';
+      } else if (ex.TrangThai !== 'Đang mở') {
+        statusLabel = ex.TrangThai;
+        blockReason = ex.TrangThai === 'Chưa mở' ? 'Kỳ thi chưa được giáo viên mở' : 'Kỳ thi đã đóng';
+      } else if (!inTimeWindow) {
+        statusLabel = now < new Date(ex.ThoiGianBatDau) ? 'Chưa tới giờ' : 'Hết giờ thi';
+        blockReason = now < new Date(ex.ThoiGianBatDau) ? 'Chưa tới thời gian bắt đầu' : 'Đã quá thời gian kết thúc';
+      } else {
+        canEnter = true;
+        statusLabel = sub ? 'Đang làm bài' : 'Đang mở';
+      }
+
+      return {
+        ...ex,
+        canEnter,
+        statusLabel,
+        blockReason,
+        mySubmission: sub
+      };
+    });
+
+    return res.json({ success: true, exams });
+  } catch (err) {
+    console.error('Lỗi tải danh sách kỳ thi:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi tải danh sách kỳ thi' });
+  }
+});
+
+// =========================================================================
+// 1.2 API QUẢN LÝ KỲ THI DÀNH CHO GIÁO VIÊN (KTĐG.02 & DF-06)
+// =========================================================================
+const handleTeacherGetExams = async (req, res) => {
+  try {
+    const pool = getPool();
+    const result = await pool.request().query(`
+      SELECT bt.MaBaiThi, bt.TenBaiThi, bt.NoiDungDeThi, bt.ThoiGianBatDau, bt.ThoiGianKetThuc,
+             bt.ThoiLuong, bt.SoLanChuyenTab, bt.TrangThai,
+             COUNT(bn.MaBaiNop) AS TongLuotThi,
+             SUM(CASE WHEN bn.SoLanChuyenTabHS > bt.SoLanChuyenTab OR bn.TrangThai LIKE N'%khóa%' THEN 1 ELSE 0 END) AS SoViPhamDF06
+      FROM BaiThi bt
+      LEFT JOIN BaiNop bn ON bt.MaBaiThi = bn.MaBaiThi
+      GROUP BY bt.MaBaiThi, bt.TenBaiThi, bt.NoiDungDeThi, bt.ThoiGianBatDau, bt.ThoiGianKetThuc,
+               bt.ThoiLuong, bt.SoLanChuyenTab, bt.TrangThai
+      ORDER BY bt.MaBaiThi DESC
+    `);
+    return res.json({ success: true, exams: result.recordset });
+  } catch (err) {
+    console.error('Lỗi lấy danh sách kỳ thi GV:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi lấy danh sách kỳ thi' });
+  }
+};
+router.get('/teacher/exams', isTeacherOrAdmin, handleTeacherGetExams);
+router.get('/', isTeacherOrAdmin, handleTeacherGetExams);
+
+const handleTeacherCreateExam = async (req, res) => {
+  try {
+    const pool = getPool();
+    const maGiaoVien = parseInt(getUserId(req)) || 2;
+    const {
+      tenBaiThi, TenBaiThi,
+      noiDungDeThi, NoiDungDeThi,
+      thoiGianBatDau, ThoiGianBatDau,
+      thoiGianKetThuc, ThoiGianKetThuc,
+      thoiLuong, ThoiLuong,
+      soLanChuyenTab, SoLanChuyenTab,
+      trangThai, TrangThai,
+      maDuAn, MaDuAn
+    } = req.body || {};
+
+    const titleVal = (tenBaiThi || TenBaiThi || '').trim();
+    let contentVal = (noiDungDeThi || NoiDungDeThi || '').trim();
+    const linkedProjectId = parseInt(maDuAn || MaDuAn, 10) || null;
+    if (linkedProjectId && contentVal && !contentVal.includes(`[Bài tập đính kèm #${linkedProjectId}]`)) {
+      contentVal = `[Bài tập đính kèm #${linkedProjectId}]\n${contentVal}`;
+    }
+
+    if (!titleVal || !contentVal) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ Tên bài thi và Nội dung đề thi.' });
+    }
+
+    const startRaw = thoiGianBatDau || ThoiGianBatDau;
+    const endRaw = thoiGianKetThuc || ThoiGianKetThuc;
+    const startDt = startRaw ? new Date(startRaw) : new Date();
+    const endDt = endRaw ? new Date(endRaw) : new Date(Date.now() + 2 * 3600 * 1000);
+    if (isNaN(startDt.getTime()) || isNaN(endDt.getTime()) || endDt <= startDt) {
+      return res.status(400).json({ success: false, message: 'Thời gian kết thúc phải lớn hơn thời gian bắt đầu.' });
+    }
+
+    const durationMin = Math.max(5, parseInt(thoiLuong || ThoiLuong, 10) || 45);
+    const maxTabs = Math.max(1, parseInt(soLanChuyenTab || SoLanChuyenTab, 10) || 3);
+    const allowedStatuses = ['Chưa mở', 'Đang mở', 'Đã đóng'];
+    const rawStatus = trangThai || TrangThai;
+    const statusVal = allowedStatuses.includes(rawStatus) ? rawStatus : 'Đang mở';
+
+    const ins = await pool.request()
+      .input('maNguoiDung', sql.Int, maGiaoVien)
+      .input('tenBaiThi', sql.NVarChar(200), titleVal)
+      .input('noiDungDeThi', sql.NVarChar(sql.MAX), contentVal)
+      .input('thoiGianBatDau', sql.DateTime, startDt)
+      .input('thoiGianKetThuc', sql.DateTime, endDt)
+      .input('thoiLuong', sql.Int, durationMin)
+      .input('soLanChuyenTab', sql.Int, maxTabs)
+      .input('trangThai', sql.NVarChar(30), statusVal)
+      .query(`
+        INSERT INTO BaiThi (MaNguoiDung, TenBaiThi, NoiDungDeThi, ThoiGianBatDau, ThoiGianKetThuc, ThoiLuong, SoLanChuyenTab, TrangThai)
+        OUTPUT INSERTED.*
+        VALUES (@maNguoiDung, @tenBaiThi, @noiDungDeThi, @thoiGianBatDau, @thoiGianKetThuc, @thoiLuong, @soLanChuyenTab, @trangThai)
+      `);
+
+    const created = ins.recordset[0];
+    return res.status(201).json({
+      success: true,
+      message: `Đã tạo kỳ thi "${created.TenBaiThi}" (${created.TrangThai}) thành công!`,
+      maBaiThi: created.MaBaiThi,
+      maDuAn: linkedProjectId,
+      exam: created
+    });
+  } catch (err) {
+    console.error('Lỗi tạo kỳ thi GV:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi tạo kỳ thi: ' + err.message });
+  }
+};
+router.post('/teacher/exams', isTeacherOrAdmin, handleTeacherCreateExam);
+router.post('/', isTeacherOrAdmin, handleTeacherCreateExam);
+
+const handleUpdateExamStatus = async (req, res) => {
+  try {
+    const pool = getPool();
+    const id = parseInt(req.params.id, 10);
+    const { trangThai } = req.body || {};
+    const allowedStatuses = ['Chưa mở', 'Đang mở', 'Đã đóng'];
+    if (!id || !allowedStatuses.includes(trangThai)) {
+      return res.status(400).json({ success: false, message: 'Trạng thái kỳ thi không hợp lệ (chỉ nhận Chưa mở, Đang mở, Đã đóng).' });
+    }
+
+    const upd = await pool.request()
+      .input('id', sql.Int, id)
+      .input('trangThai', sql.NVarChar(30), trangThai)
+      .query(`
+        UPDATE BaiThi SET TrangThai = @trangThai
+        OUTPUT INSERTED.*
+        WHERE MaBaiThi = @id
+      `);
+
+    if (upd.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy kỳ thi.' });
+    }
+
+    return res.json({
+      success: true,
+      message: `Đã chuyển trạng thái kỳ thi #${id} sang "${trangThai}".`,
+      exam: upd.recordset[0]
+    });
+  } catch (err) {
+    console.error('Lỗi cập nhật trạng thái kỳ thi:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi cập nhật trạng thái kỳ thi' });
+  }
+};
+router.patch('/teacher/exams/:id/status', isTeacherOrAdmin, handleUpdateExamStatus);
+router.post('/teacher/exams/:id/status', isTeacherOrAdmin, handleUpdateExamStatus);
+router.patch('/:id/status', isTeacherOrAdmin, handleUpdateExamStatus);
+router.post('/:id/status', isTeacherOrAdmin, handleUpdateExamStatus);
+
+router.get('/teacher/submissions', isTeacherOrAdmin, async (req, res) => {
+  try {
+    const pool = getPool();
+    const maBaiThi = parseInt(req.query.maBaiThi, 10);
+    const request = pool.request();
+    let whereSql = 'WHERE bn.MaBaiThi IS NOT NULL';
+    if (maBaiThi) {
+      request.input('maBaiThi', sql.Int, maBaiThi);
+      whereSql += ' AND bn.MaBaiThi = @maBaiThi';
+    }
+
+    const resSubs = await request.query(`
+      SELECT bn.MaBaiNop, bn.MaBaiThi, bn.MaNguoiDung, bn.SoLanChuyenTabHS, bn.TrangThai AS TrangThaiBaiNop, bn.ThoiGianNop,
+             bt.TenBaiThi, bt.SoLanChuyenTab AS GioiHanChuyenTab,
+             nd.HoTen, nd.Email, nd.Lop,
+             kq.DiemCode, kq.TongDiem, kq.KetQuaCode, kq.NhanXet
+      FROM BaiNop bn
+      JOIN BaiThi bt ON bn.MaBaiThi = bt.MaBaiThi
+      JOIN NguoiDung nd ON bn.MaNguoiDung = nd.MaNguoiDung
+      LEFT JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
+      ${whereSql}
+      ORDER BY bn.MaBaiNop DESC
+    `);
+
+    const submissions = resSubs.recordset.map((row) => {
+      const limit = row.GioiHanChuyenTab || 3;
+      const switches = row.SoLanChuyenTabHS || 0;
+      const isViolationDF06 = switches > limit || String(row.TrangThaiBaiNop || '').toLowerCase().includes('khóa');
+      return { ...row, isViolationDF06 };
+    });
+
+    return res.json({ success: true, submissions });
+  } catch (err) {
+    console.error('Lỗi tải danh sách bài thi học sinh:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi tải danh sách bài thi học sinh' });
+  }
+});
+
+// =========================================================================
 // 2. POST /api/exam/start - Bắt đầu vào phòng thi (Khởi tạo BaiNop)
 // =========================================================================
 router.post('/start', isLoggedIn, async (req, res) => {
@@ -107,6 +382,21 @@ router.post('/start', isLoggedIn, async (req, res) => {
 
     if (!maBaiThi) {
       return res.status(400).json({ success: false, message: 'Thiếu mã bài thi (maBaiThi)' });
+    }
+
+    // Kiểm tra trạng thái & khung giờ kỳ thi (chặn 403 nếu Chưa mở hoặc Đã đóng)
+    const examCheck = await pool.request()
+      .input('maBaiThi', sql.Int, maBaiThi)
+      .query(`SELECT MaBaiThi, TenBaiThi, TrangThai, ThoiGianBatDau, ThoiGianKetThuc, SoLanChuyenTab FROM BaiThi WHERE MaBaiThi = @maBaiThi`);
+    if (examCheck.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Kỳ thi không tồn tại.' });
+    }
+    const examInfo = examCheck.recordset[0];
+    if (examInfo.TrangThai !== 'Đang mở') {
+      return res.status(403).json({
+        success: false,
+        message: `Kỳ thi "${examInfo.TenBaiThi}" hiện đang ở trạng thái "${examInfo.TrangThai}", không thể khởi tạo phiên thi.`
+      });
     }
 
     // Kiểm tra xem đã có bài thi đang làm chưa
@@ -251,16 +541,27 @@ router.post('/submit', isLoggedIn, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Thiếu maBaiNop' });
     }
 
-    // Kiểm tra xem bài nộp có bị khóa trước đó chưa
+    // Kiểm tra xem bài nộp có bị khóa hoặc kỳ thi đã đóng chưa
     const checkSub = await pool.request()
       .input('maBaiNop', sql.Int, maBaiNop)
-      .query(`SELECT TrangThai, SoLanChuyenTabHS, MaNguoiDung FROM BaiNop WHERE MaBaiNop = @maBaiNop`);
+      .query(`
+        SELECT bn.TrangThai, bn.SoLanChuyenTabHS, bn.MaNguoiDung, bn.MaBaiThi, bt.TrangThai AS TrangThaiKyThi, bt.TenBaiThi
+        FROM BaiNop bn
+        LEFT JOIN BaiThi bt ON bn.MaBaiThi = bt.MaBaiThi
+        WHERE bn.MaBaiNop = @maBaiNop
+      `);
 
     if (checkSub.recordset.length === 0) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy bài thi' });
     }
 
     const currentSub = checkSub.recordset[0];
+    if (currentSub.TrangThaiKyThi && currentSub.TrangThaiKyThi !== 'Đang mở' && !isAutoLock) {
+      return res.status(403).json({
+        success: false,
+        message: `Kỳ thi "${currentSub.TenBaiThi || ''}" hiện đang ở trạng thái "${currentSub.TrangThaiKyThi}", hệ thống từ chối tiếp nhận bài nộp.`
+      });
+    }
     if (currentSub.TrangThai.includes('khóa') && !isAutoLock) {
       return res.status(403).json({
         success: false,
@@ -316,8 +617,8 @@ router.post('/submit', isLoggedIn, async (req, res) => {
         code: codeContent,
         filename: 'exam_solution.py',
         test_cases: judgeCases,
-        time_limit_ms: 5000
-      }, { timeout: 2500 });
+        time_limit_ms: 3000
+      }, { timeout: 5000 });
 
       if (judgeResp.data) {
         diemCode = Math.min(6.0, (parseFloat(judgeResp.data.total_score) || 0.0) * 0.6);
