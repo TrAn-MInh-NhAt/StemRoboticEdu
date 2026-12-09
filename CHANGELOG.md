@@ -28,6 +28,25 @@ Hệ thống được phát triển tuần tự và khép kín qua 5 chặng ph�
 
 ---
 
+## [v4.1.0] - 10/12/2026 — OTP GMAIL THẬT, PHIÊN ĐA TAB, KHỞI ĐỘNG NHANH 1-CLICK, 3 BẢN VÁ LIÊN VAI TRÒ & ĐÓNG GÓI OPEN SOURCE
+
+### 1. Đăng ký, Quên mật khẩu qua Gmail SMTP & Kiểm soát tài khoản (QLTK.01, QLTK.03, QTHT.01–02)
+- Hỗ trợ gửi mã **OTP 6 số thật qua Gmail SMTP** (`nodemailer`) cho cả Đăng ký tài khoản mới (`POST /api/auth/register/send-otp`) và Khôi phục mật khẩu (`POST /api/auth/forgot-password`), tự kiểm tra DNS MX, tự bỏ khoảng trắng trong App Password 16 ký tự và tự ẩn hộp OTP cục bộ khi gửi email thật.
+- Hỗ trợ tải trực tiếp ảnh thẻ học sinh từ máy tính (`/api/auth/register/upload-card`), mở song song nhiều vai trò trên cùng trình duyệt (`public/js/tab-session.js` + `x-tab-role`), chuẩn hóa mã định danh (`AD.00`, `GV.01`, `HS.XXXXX`), chặn tạo thêm `Admin` và bổ sung bộ chọn **Đổi vai trò** trực tiếp trên bảng Quản lý Người dùng Admin (khóa tài khoản gốc `#1`).
+
+### 2. Sửa lỗi Không gian Nộp bài & 3 Bản vá Logic Liên Vai Trò
+- Khắc phục triệt để lỗi `select is not defined` trong `submitFromWsForm()` tại [student.ejs](server/views/dashboard/student.ejs), hiển thị đầy đủ bảng đối chiếu TestCase (kể cả input `0`) và cập nhật tức thì trạng thái **`Đang chờ duyệt Video`** trên header.
+- Đồng bộ ngưỡng cảnh báo học liệu `DF-05` trong `GET /api/exam/analytics/df05-check` ([exam.js](server/routes/exam.js)) từ `DiemCode < 5.0` sang **`DiemCode < 8.0`** khớp chuẩn `DF-01`.
+- Khóa `disabled` kèm nhãn `(Đã đóng)` / `(Chưa mở khóa)` trực tiếp trong dropdown `#selectProject` và bổ sung nút **Xem điểm thi** (`GET /api/exam/result/:maBaiNop`) trên danh sách kỳ thi Học sinh.
+- Kiểm thử tương tác song song 3 trình duyệt Playwright (`Admin` + `Giáo viên` + `Học sinh`): đạt **6/6 cặp nút liên kết (100% PASS)**.
+
+### 3. Khởi động 1-Click Siêu tốc, Đóng gói Hoàn chỉnh & Tài liệu Báo cáo
+- Tối ưu [STEM_Robotic_App.ps1](STEM_Robotic_App.ps1): mở trình duyệt `http://localhost` tức thì (~1–2s), chạy nền song song kênh Public tức thì (`localhost.run`) và `Cloudflare Tunnel` có xác minh DNS `1.1.1.1` + `200 OK` chống lỗi `DNS_PROBE_FINISHED_NXDOMAIN`.
+- Hoàn thiện bộ đóng gói 1-Click Windows ([Cai_Dat_He_Thong.bat](Cai_Dat_He_Thong.bat)) và Docker ([Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml)) tích hợp tự động `migrate_v41_requirements.js`, thư mục uploads ảnh thẻ/avatar và tùy chọn biến môi trường SMTP.
+- Bổ sung bộ sản phẩm báo cáo cuối kỳ: [Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx](Huong_Dan_Su_Dung_He_Thong_STEM_Robotic.docx) (ảnh có mũi tên chú thích), [Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx](Thuyet_Trinh_Cuoi_Ky_StemRoboticEdu_v4.0.0.pptx), [Bo_Test_Case_Chuan_STEM_Robotic.docx](Bo_Test_Case_Chuan_STEM_Robotic.docx) và bộ sơ đồ DFD chuẩn Gane & Sarson (`.drawio`).
+
+---
+
 ## 🌟 [v2.4.0] - 24/11/2026 — CHUẨN HÓA MỞ KHÓA DF-02, BẢO MẬT BCRYPT & BỘ KIỂM THỬ UNIT TEST 23SPT
 
 Phiên bản tập trung vá lỗ hổng bảo mật toàn hệ thống, chuẩn hóa điều kiện mở khóa lộ trình tự động DF-02 & QLDA.02, nâng cấp giao diện Anti-AI-Slop và bổ sung bộ kiểm thử đơn vị Unit Test đạt chuẩn 100% PASS.

@@ -110,6 +110,10 @@ node "server\seed_team_data.js"
 if errorlevel 1 (
     echo [CANH BAO] Khong the nap seed_team_data.js. Kiem tra lai cau hinh ket noi SQL Server trong tep .env!
 )
+node "server\scripts\migrate_v41_requirements.js"
+if errorlevel 1 (
+    echo [CANH BAO] Khong the chay migrate_v41_requirements.js ^(chuan hoa ma AD.00 / GV.01 / HS.XXXXX^).
+)
 
 echo.
 echo ========================================================================

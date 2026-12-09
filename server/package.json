@@ -1,6 +1,6 @@
 {
   "name": "stem-robotic-server",
-  "version": "3.0.0",
+  "version": "4.1.0",
   "description": "STEM Robotic Edu - Backend Server",
   "main": "server.js",
   "scripts": {

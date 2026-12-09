@@ -51,6 +51,11 @@ services:
       DB_TRUST_CERT: "true"
       JUDGE_URL: "http://127.0.0.1:5000"
       SESSION_SECRET: "stemrobotic_super_secret_key_2026"
+      # Tùy chọn gửi OTP thật qua Gmail SMTP (để trống sẽ dùng chế độ OTP cục bộ):
+      SMTP_HOST: "smtp.gmail.com"
+      SMTP_PORT: "587"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
     ports:
       - "80:80"
       - "443:443"

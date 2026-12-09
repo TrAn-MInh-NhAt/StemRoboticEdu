@@ -1,6 +1,6 @@
 {
   "name": "stem-robotic-edu",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "STEM Robotic Edu - Hệ Thống Học Tập & Quản Lý Đào Tạo Robotics Cấp Trung Học",
   "scripts": {
     "test": "node --test tests/codeSubmissionEvaluator.test.js",

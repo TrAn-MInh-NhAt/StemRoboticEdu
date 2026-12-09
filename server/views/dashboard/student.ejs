@@ -1224,9 +1224,17 @@
           const badgeCls = ex.canEnter
             ? 'badge-success'
             : (ex.statusLabel.includes('khóa') ? 'badge-danger' : (ex.statusLabel.includes('Đã nộp') ? 'badge-primary' : 'badge-secondary'));
+          const subId = ex.maBaiNop || (ex.mySubmission && ex.mySubmission.MaBaiNop) || null;
+          const hasSubmitted = Boolean(ex.hasSubmitted || (ex.statusLabel && (ex.statusLabel.includes('Đã nộp') || ex.statusLabel.includes('khóa'))));
+          const viewResultBtn = (hasSubmitted && subId)
+            ? `<button type="button" class="btn btn-primary btn-sm" onclick="viewStudentExamResult(${subId})" style="padding: 8px 14px; font-weight: 700;">Xem điểm thi</button>`
+            : '';
           const actionHtml = ex.canEnter
             ? `<a href="/exam?id=${ex.MaBaiThi}" class="btn-playful btn-playful-primary" style="padding: 10px 20px; text-decoration: none;">Vào phòng thi →</a>`
-            : `<button type="button" class="btn btn-secondary" disabled style="opacity: 0.65; cursor: not-allowed;">${ex.statusLabel}</button>`;
+            : `<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                 ${viewResultBtn}
+                 <button type="button" class="btn btn-secondary" disabled style="opacity: 0.65; cursor: not-allowed;">${ex.statusLabel}</button>
+               </div>`;
           return `
             <div style="border: 2px solid var(--c-text-main); border-radius: 20px; padding: 20px; background: #FFF; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
               <div style="flex: 1; min-width: 260px;">
@@ -1245,6 +1253,61 @@
         }).join('');
       } catch (err) {
         container.innerHTML = `<p style="color:#DC2626; text-align:center;">Lỗi tải danh sách kỳ thi: ${err.message}</p>`;
+      }
+    }
+
+    async function viewStudentExamResult(maBaiNop) {
+      if (!maBaiNop) return;
+      try {
+        const res = await fetch(`/api/exam/result/${maBaiNop}`, {
+          headers: { 'x-user-id': currentStudentId }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.result) {
+          alert(data.message || 'Không thể tải kết quả bài thi.');
+          return;
+        }
+        const r = data.result;
+        let modal = document.getElementById('studentExamResultModal');
+        if (!modal) {
+          modal = document.createElement('div');
+          modal.id = 'studentExamResultModal';
+          modal.style.cssText = 'position:fixed; inset:0; background:rgba(11,15,25,0.65); z-index:9999; display:flex; align-items:center; justify-content:center; padding:20px;';
+          modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.style.display = 'none'; });
+          document.body.appendChild(modal);
+        }
+        const tongDiem = r.TongDiem !== null && r.TongDiem !== undefined ? r.TongDiem : '--';
+        const diemCode = r.DiemCode !== null && r.DiemCode !== undefined ? r.DiemCode : '--';
+        modal.innerHTML = `
+          <div style="background:#FFF; border:2px solid #0B0F19; border-radius:24px; box-shadow:6px 6px 0 #5A52FF; max-width:640px; width:100%; max-height:85vh; overflow-y:auto; padding:24px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+              <h3 style="margin:0; font-size:1.2rem; font-weight:800; color:#0B0F19;">Kết Quả Thi: ${r.TenBaiThi || ('Bài thi #' + r.MaBaiThi)}</h3>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('studentExamResultModal').style.display='none'">Đóng</button>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px;">
+              <div style="background:#F4F6F8; padding:12px; border-radius:14px; text-align:center;">
+                <div style="font-size:0.75rem; color:#505F79; font-weight:700;">TỔNG ĐIỂM</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#5A52FF;">${tongDiem} / 10</div>
+              </div>
+              <div style="background:#F4F6F8; padding:12px; border-radius:14px; text-align:center;">
+                <div style="font-size:0.75rem; color:#505F79; font-weight:700;">ĐIỂM CODE</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#047857;">${diemCode} / 10</div>
+              </div>
+              <div style="background:#F4F6F8; padding:12px; border-radius:14px; text-align:center;">
+                <div style="font-size:0.75rem; color:#505F79; font-weight:700;">CHUYỂN TAB (DF-06)</div>
+                <div style="font-size:1.4rem; font-weight:800; color:${(r.SoLanChuyenTabHS || 0) > 3 ? '#DC2626' : '#0B0F19'};">${r.SoLanChuyenTabHS || 0} lần</div>
+              </div>
+            </div>
+            <div style="margin-bottom:12px; font-size:0.9rem;">
+              <strong>Trạng thái:</strong> ${r.TrangThaiBaiNop || '--'}
+              ${r.NhanXet ? `<div style="margin-top:6px; color:#334155;"><strong>Nhận xét:</strong> ${r.NhanXet}</div>` : ''}
+            </div>
+            <div style="background:#0B0F19; color:#F4F6F8; border-radius:16px; padding:14px; font-family:monospace; font-size:0.82rem; white-space:pre-wrap; max-height:240px; overflow-y:auto;">${r.LogLoi || 'Không có log lỗi chấm tự động.'}</div>
+          </div>
+        `;
+        modal.style.display = 'flex';
+      } catch (err) {
+        alert('Lỗi tra cứu điểm thi: ' + err.message);
       }
     }
 
@@ -2033,11 +2096,38 @@ else:
     // 1. Tải danh sách Lộ trình học kèm Dự án
     async function loadLoTrinhAndProjects() {
       try {
-        const res = await fetch('/api/lotrinh', {
-          headers: { 'x-user-id': currentStudentId }
-        });
+        const [res, projRes] = await Promise.all([
+          fetch('/api/lotrinh', { headers: { 'x-user-id': currentStudentId } }),
+          fetch('/api/projects', { headers: { 'x-user-id': currentStudentId } }).catch(() => null)
+        ]);
         const data = await res.json();
         if (!data.success) return;
+
+        let allProjectsFromApi = [];
+        if (projRes && projRes.ok) {
+          try {
+            const pData = await projRes.json();
+            if (pData && pData.success && Array.isArray(pData.projects)) {
+              allProjectsFromApi = pData.projects;
+            }
+          } catch (_) {}
+        }
+
+        // Bổ sung các dự án đang Đã đóng vào đúng lộ trình để học sinh thấy nhãn "Đã đóng" & khóa option
+        const presentIds = new Set();
+        (data.lotrinhList || []).forEach(lt => {
+          (lt.duAnList || []).forEach(da => presentIds.add(Number(da.MaDuAn)));
+        });
+        allProjectsFromApi.forEach(p => {
+          if (!presentIds.has(Number(p.MaDuAn))) {
+            const targetLt = (data.lotrinhList || []).find(lt => lt.TenLoTrinh === p.TenLoTrinh) || (data.lotrinhList || [])[0];
+            if (targetLt) {
+              if (!Array.isArray(targetLt.duAnList)) targetLt.duAnList = [];
+              targetLt.duAnList.push(p);
+              presentIds.add(Number(p.MaDuAn));
+            }
+          }
+        });
 
         const container = document.getElementById('lotrinhContainer');
         const select = document.getElementById('selectProject');
@@ -2168,12 +2258,18 @@ else:
               `;
               grid.appendChild(item);
 
-              if (da.isUnlocked && !isClosedProject) {
-                const opt = document.createElement('option');
-                opt.value = da.MaDuAn;
+              const opt = document.createElement('option');
+              opt.value = da.MaDuAn;
+              if (isClosedProject) {
+                opt.disabled = true;
+                opt.textContent = `[#${da.MaDuAn}] ${da.TenDuAn} (Đã đóng)`;
+              } else if (!da.isUnlocked) {
+                opt.disabled = true;
+                opt.textContent = `[#${da.MaDuAn}] ${da.TenDuAn} (Chưa mở khóa)`;
+              } else {
                 opt.textContent = `[#${da.MaDuAn}] ${da.TenDuAn} (${da.CapDo || 'Cơ bản'})`;
-                select.appendChild(opt);
               }
+              select.appendChild(opt);
             });
           }
 
@@ -3065,8 +3161,9 @@ int main() {
             statusBadge.className = 'badge badge-success';
             statusBadge.textContent = `✓ Đã Hoàn Thành (${sub.TongDiem || 10}/10đ)`;
           } else if (sub.TrangThai === 'Chờ duyệt Video') {
+            statusText.textContent = 'Đang chờ duyệt Video';
             statusBadge.className = 'badge badge-warning';
-            statusBadge.textContent = '⏳ Chờ Giáo Viên Duyệt Video';
+            statusBadge.textContent = '⏳ Đang chờ duyệt Video';
           } else {
             statusBadge.className = 'badge badge-primary';
             statusBadge.textContent = sub.TrangThai;
@@ -3257,7 +3354,8 @@ int main() {
         evalBox.style.display = 'block';
 
         if (result.success) {
-          lastSubmittedProjectId = select ? select.value : lastSubmittedProjectId;
+          const submittedProjId = currentWsProjectData ? currentWsProjectData.MaDuAn : (document.getElementById('wsFormProjectId')?.value || 1);
+          lastSubmittedProjectId = String(submittedProjId);
           const isQualified = result.readyForVideo !== undefined ? Boolean(result.readyForVideo) : Boolean(result.passedAll);
           const resubmitBtn = document.getElementById('btnResubmitCode');
           if (resubmitBtn) {
@@ -3270,10 +3368,9 @@ int main() {
 
           document.getElementById('wsEvalScore').textContent = (result.diemCode !== undefined ? result.diemCode : '--') + ' / 10';
           const evalDisplayStatus = isQualified
-            ? 'Chờ duyệt Video (DF-01)'
+            ? 'Đang chờ duyệt Video (DF-01)'
             : (result.trangThai || 'Chưa đạt — Cần sửa code');
           document.getElementById('wsEvalStatus').textContent = evalDisplayStatus;
-          document.getElementById('wsCurrentStatus').textContent = evalDisplayStatus;
           document.getElementById('wsEvalTime').textContent = result.thoiGianChay_ms ? (result.thoiGianChay_ms / 1000).toFixed(2) + 's' : '0.04s';
 
           const judgeBadge = document.getElementById('wsJudgeBadge');
@@ -3294,12 +3391,19 @@ int main() {
             result.ketQuaChiTiet.forEach((item, idx) => {
               const tr = document.createElement('tr');
               const isPass = item.status === 'PASS';
+              const tcInput = (item.input !== undefined && item.input !== null && item.input !== '')
+                ? item.input
+                : (currentWsProjectData && currentWsProjectData.testCases && currentWsProjectData.testCases[idx]
+                    ? (currentWsProjectData.testCases[idx].DuLieuDauVao ?? '--')
+                    : '--');
+              const tcExpected = (item.expected_output !== undefined && item.expected_output !== null && item.expected_output !== '') ? item.expected_output : '--';
+              const tcActual = (item.actual_output !== undefined && item.actual_output !== null && item.actual_output !== '') ? item.actual_output : '--';
               tr.style.borderBottom = '1px solid rgba(255,255,255,0.08)';
               tr.innerHTML = `
                 <td style="padding: 8px;">#${idx + 1}</td>
-                <td style="padding: 8px; color: #94A3B8;">${item.input || '--'}</td>
-                <td style="padding: 8px; color: #34D399;">${item.expected_output || '--'}</td>
-                <td style="padding: 8px; color: ${isPass ? '#34D399' : '#EF4444'}; font-weight: 700;">${item.actual_output || '--'}</td>
+                <td style="padding: 8px; color: #94A3B8;">${tcInput}</td>
+                <td style="padding: 8px; color: #34D399;">${tcExpected}</td>
+                <td style="padding: 8px; color: ${isPass ? '#34D399' : '#EF4444'}; font-weight: 700;">${tcActual}</td>
                 <td style="padding: 8px; text-align: center;">
                   <span class="badge ${isPass ? 'badge-success' : 'badge-danger'}" style="font-size: 0.72rem;">
                     ${isPass ? 'PASS' : 'FAIL'}
@@ -3310,9 +3414,21 @@ int main() {
             });
           }
 
-          // Cập nhật lại điểm trên header workspace
+          // Cập nhật lại điểm và trạng thái trên header workspace
           document.getElementById('wsCurrentScore').textContent = (result.diemCode !== undefined ? result.diemCode : '--') + ' / 10đ';
-          document.getElementById('wsCurrentStatus').textContent = result.trangThai || 'Đã nộp bài';
+          document.getElementById('wsCurrentStatus').textContent = isQualified
+            ? 'Đang chờ duyệt Video'
+            : (result.trangThai || 'Chưa đạt — Cần sửa code');
+          const wsBadge = document.getElementById('wsStatusBadge');
+          if (wsBadge) {
+            if (isQualified) {
+              wsBadge.className = 'badge badge-warning';
+              wsBadge.textContent = '⏳ Đang chờ duyệt Video';
+            } else {
+              wsBadge.className = 'badge badge-danger';
+              wsBadge.textContent = result.trangThai || 'Chưa đạt — Cần sửa code';
+            }
+          }
 
           loadLoTrinhAndProjects();
           loadMySubmissions();
@@ -3337,6 +3453,7 @@ int main() {
         alertBox.style.background = '#FFF5F5';
         alertBox.style.color = '#DC2626';
         alertBox.textContent = 'Lỗi kết nối máy chủ: ' + err.message;
+        evalBox.style.display = 'none';
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<span>GỬI BÀI THỰC HÀNH &amp; KÍCH HOẠT MÁY CHẤM TỰ ĐỘNG</span> <svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12h14M12 5l7 7-7 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

@@ -92,11 +92,14 @@ server/uploads/*
 !server/uploads/.gitkeep
 
 
-# 8. External Binaries (Auto-downloaded by 1-Click launcher)
+# 8. External Binaries & Local Backups
 cloudflared.exe
+*.drawio.bkp
 
 # 9. Documentation Assets
 !docs/
 !docs/images/
 !docs/images/*
+*.rar
+*.zip
 
