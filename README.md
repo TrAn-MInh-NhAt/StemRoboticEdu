@@ -71,13 +71,13 @@ Dự án được phát hành dưới giấy phép mã nguồn mở **[MIT Licen
 
 ### Danh sách 05 thành viên nhóm thực hiện
 
-| STT | Họ và tên | Lớp | Tài khoản GitHub | Vai trò chính |
+| STT | Họ và tên | Lớp | Tài khoản GitHub | Vai trò chính & Phân công (27/27 Mô-đun, DF-01..DF-07) |
 | :---: | :--- | :---: | :--- | :--- |
-| 1 | **Phạm Kỳ Hải** | 23SPT | `kyhaipham95-oss` | Quản lý Chất lượng & Kiểm thử QA (`MOD-03`, `MOD-06`, `DF-06`) |
-| 2 | **Trần Minh Nhật** | 23SPT | `TrAn-MInh-NhAt` | Trưởng nhóm & Kiến trúc sư trưởng (Fullstack, Judge Engine, Watchdog, Merge PR) |
-| 3 | **Phạm Thị Hà Vy** | 24SPT | `phamthihavy032-dev` | Phân tích Nghiệp vụ & Phát triển Học liệu (`MOD-02`, `DF-05`) |
-| 4 | **Trần Thế Quân** | 24CNTT1 | `tranquan6211-dot` | Thiết kế Hệ thống & Cơ sở dữ liệu (`MOD-01`, `MOD-06`, `DF-02`, `DF-07`) |
-| 5 | **Nguyễn Thị Thanh Thảo** | 24CNTT1 | `thanhthao-21` | Phân tích Chức năng, Báo cáo & Thiết kế UI/UX (`MOD-05`, `DF-05`) |
+| 1 | **Phạm Kỳ Hải** | 23SPT | `kyhaipham95-oss` | Quản lý Chất lượng & Kiểm thử QA — Phân hệ 3 (`MOD-03`: `QLDA.01`, `KTĐG.01`, `KTĐG.02`), Phân hệ 6 (`MOD-06`: `TTCĐ.02`), Luồng `DF-06` |
+| 2 | **Trần Minh Nhật** | 23SPT | `TrAn-MInh-NhAt` | Trưởng nhóm & Kiến trúc sư trưởng — Phân hệ 1 (`MOD-01`: `QLTK.01–03`, `QTHT.01`), Phân hệ 4 (`MOD-04`: `XLBN.01–03`, `KQBN.01–02`), Luồng `DF-01`, `DF-03`, `DF-04` (Fullstack, Dual-Port `:80/:443`, Judge Engine `:5000`, Watchdog, Merge PR) |
+| 3 | **Phạm Thị Hà Vy** | 24SPT | `phamthihavy032-dev` | Phân tích Nghiệp vụ & Phát triển Học liệu — Phân hệ 2 (`MOD-02`: `QTHL.01`, `QTHL.02`, `TCPP.01`, `TCPP.02`), Luồng `DF-05` (Cập nhật học liệu cảnh báo) |
+| 4 | **Trần Thế Quân** | 24CNTT1 | `tranquan6211-dot` | Thiết kế Hệ thống & Cơ sở dữ liệu — Phân hệ 1 (`MOD-01`: `QTHT.02`, `QTHT.03`), Phân hệ 3 (`MOD-03`: `QLDA.02`), Phân hệ 6 (`MOD-06`: `HTTB.01`, `HTTB.02`), Luồng `DF-02`, `DF-07` |
+| 5 | **Nguyễn Thị Thanh Thảo** | 24CNTT1 | `thanhthao-21` | Phân tích Chức năng, Báo cáo & Thiết kế UI/UX — Phân hệ 5 (`MOD-05`: `TKDL.01`, `TKDL.02`, `XBC.01`, `XBC.02`), Phân hệ 6 (`MOD-06`: `TTCĐ.01`), Luồng `DF-05` (Cảnh báo lỗi > 30%) |
 
 ---
 
