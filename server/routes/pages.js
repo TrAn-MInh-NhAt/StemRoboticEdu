@@ -13,9 +13,27 @@ function redirectByRole(res, role) {
   return res.redirect('/');
 }
 
+async function syncSessionUser(req) {
+  if (!req.session || !req.session.user || !req.session.user.MaNguoiDung) return null;
+  try {
+    const pool = getPool();
+    const res = await pool.request()
+      .input('id', sql.Int, req.session.user.MaNguoiDung)
+      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai FROM NguoiDung WHERE MaNguoiDung = @id');
+    if (res.recordset.length > 0) {
+      const fresh = res.recordset[0];
+      req.session.user.HoTen = fresh.HoTen;
+      req.session.user.AnhDaiDien = fresh.AnhDaiDien || null;
+      req.session.user.SoDienThoai = fresh.SoDienThoai || null;
+    }
+  } catch (e) {}
+  return req.session.user;
+}
+
 // GET / → Trang Chủ chính thức từ giaodien8.html
 router.get('/', async (req, res) => {
   try {
+    await syncSessionUser(req);
     const pool = getPool();
     const result = await pool.request().query(`
       WITH BestProjectScore AS (
@@ -158,7 +176,7 @@ router.post('/login', async (req, res) => {
     const result = await pool.request()
       .input('email', sql.NVarChar, email)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai
+        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai
         FROM NguoiDung
         WHERE Email = @email
       `);
@@ -188,7 +206,9 @@ router.post('/login', async (req, res) => {
       MaNguoiDung: user.MaNguoiDung,
       HoTen: user.HoTen,
       Email: user.Email,
-      VaiTro: user.VaiTro
+      VaiTro: user.VaiTro,
+      AnhDaiDien: user.AnhDaiDien || null,
+      SoDienThoai: user.SoDienThoai || null
     };
 
     return redirectByRole(res, user.VaiTro);
@@ -199,27 +219,32 @@ router.post('/login', async (req, res) => {
 });
 
 // GET /admin
-router.get('/admin', requireRole('Admin'), (req, res) => {
+router.get('/admin', requireRole('Admin'), async (req, res) => {
+  await syncSessionUser(req);
   res.render('dashboard/admin', { user: req.session.user });
 });
 
 // GET /teacher
-router.get('/teacher', requireRole('Giáo viên'), (req, res) => {
+router.get('/teacher', requireRole('Giáo viên'), async (req, res) => {
+  await syncSessionUser(req);
   res.render('dashboard/teacher', { user: req.session.user });
 });
 
 // GET /student
-router.get('/student', requireRole('Học sinh'), (req, res) => {
+router.get('/student', requireRole('Học sinh'), async (req, res) => {
+  await syncSessionUser(req);
   res.render('dashboard/student', { user: req.session.user, activeProjectId: req.query.project || null });
 });
 
 // GET /student/project/:id - Trang không gian bài tập & nộp bài chi tiết
-router.get('/student/project/:id', requireRole('Học sinh'), (req, res) => {
+router.get('/student/project/:id', requireRole('Học sinh'), async (req, res) => {
+  await syncSessionUser(req);
   res.render('dashboard/student', { user: req.session.user, activeProjectId: req.params.id });
 });
 
 // GET /community - Phân hệ Cộng đồng & Wall of Fame (TTCĐ.01, TTCĐ.02, DF-03)
-router.get('/community', isLoggedIn, (req, res) => {
+router.get('/community', isLoggedIn, async (req, res) => {
+  await syncSessionUser(req);
   if (req.session.user && req.session.user.VaiTro === 'Học sinh') {
     return res.redirect('/student?view=community-fame');
   }
@@ -227,7 +252,8 @@ router.get('/community', isLoggedIn, (req, res) => {
 });
 
 // GET /exam - Phòng thi trực tuyến chống gian lận (KTĐG.02 & DF-06)
-router.get('/exam', requireRole('Học sinh'), (req, res) => {
+router.get('/exam', requireRole('Học sinh'), async (req, res) => {
+  await syncSessionUser(req);
   res.render('exam', { user: req.session.user });
 });
 

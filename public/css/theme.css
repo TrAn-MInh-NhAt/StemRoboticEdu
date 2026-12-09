@@ -788,6 +788,13 @@ h1, h2, h3, h4, h5, h6 {
   justify-content: center;
   box-shadow: 2px 2px 0 var(--c-text-main);
   flex-shrink: 0;
+  overflow: hidden;
+}
+.user-avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .user-meta .user-name {
   font-weight: 700;

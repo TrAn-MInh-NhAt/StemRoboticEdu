@@ -60,8 +60,13 @@
                 <li><a href="/community" class="nav-link">Cộng Đồng &amp; Vinh Danh</a></li>
                 <% if (user) { %>
                     <li>
-                        <a href="/profile" class="nav-link" style="display: flex; align-items: center; gap: 6px; font-weight: 700;">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <a href="/profile" class="nav-link" style="display: flex; align-items: center; gap: 8px; font-weight: 700;">
+                            <% if (user.AnhDaiDien && user.AnhDaiDien.trim().length > 0) { %>
+                                <img src="<%= user.AnhDaiDien %>" alt="Avatar" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--c-text-main);" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <% } else { %>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <% } %>
                             <span>Hồ Sơ Cá Nhân</span>
                         </a>
                     </li>

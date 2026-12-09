@@ -29,7 +29,12 @@
       <!-- Thẻ người dùng: Bấm Avatar hoặc tên để vào Hồ sơ cá nhân -->
       <a href="/profile" class="sidebar-user-card" title="Xem & Cập nhật Hồ sơ cá nhân">
         <div class="user-avatar-circle" style="background: var(--c-secondary); color: var(--c-text-main); font-weight: 800;">
-          <%= user.HoTen.charAt(user.HoTen.lastIndexOf(' ') + 1) || 'A' %>
+          <% if (user.AnhDaiDien && user.AnhDaiDien.trim().length > 0) { %>
+            <img src="<%= user.AnhDaiDien %>" alt="Avatar" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+            <span style="display:none;"><%= user.HoTen.charAt(user.HoTen.lastIndexOf(' ') + 1) || 'A' %></span>
+          <% } else { %>
+            <%= user.HoTen.charAt(user.HoTen.lastIndexOf(' ') + 1) || 'A' %>
+          <% } %>
         </div>
         <div class="user-meta">
           <div class="user-name" style="display: flex; align-items: center; gap: 6px;">

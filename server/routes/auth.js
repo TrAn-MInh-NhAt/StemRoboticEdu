@@ -139,7 +139,7 @@ router.post('/login', async (req, res) => {
     const result = await pool.request()
       .input('email', sql.NVarChar, email)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai
+        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai
         FROM NguoiDung
         WHERE Email = @email
       `);
@@ -194,7 +194,9 @@ router.post('/login', async (req, res) => {
       MaNguoiDung: user.MaNguoiDung,
       HoTen: user.HoTen,
       Email: user.Email,
-      VaiTro: user.VaiTro
+      VaiTro: user.VaiTro,
+      AnhDaiDien: user.AnhDaiDien || null,
+      SoDienThoai: user.SoDienThoai || null
     };
 
     return res.json({
@@ -202,7 +204,8 @@ router.post('/login', async (req, res) => {
       user: {
         MaNguoiDung: user.MaNguoiDung,
         HoTen: user.HoTen,
-        VaiTro: user.VaiTro
+        VaiTro: user.VaiTro,
+        AnhDaiDien: user.AnhDaiDien || null
       }
     });
   } catch (err) {
