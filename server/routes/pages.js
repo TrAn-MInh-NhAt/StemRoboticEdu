@@ -13,21 +13,40 @@ function redirectByRole(res, role) {
   return res.redirect('/');
 }
 
-async function syncSessionUser(req) {
-  if (!req.session || !req.session.user || !req.session.user.MaNguoiDung) return null;
+async function syncSessionUser(req, roleHint) {
+  if (!req.session) return null;
+  if (!req.session.roleUsers) req.session.roleUsers = {};
+
+  let target = null;
+  if (roleHint && req.session.roleUsers[roleHint]) {
+    target = req.session.roleUsers[roleHint];
+  } else if (roleHint && req.session.user && req.session.user.VaiTro === roleHint) {
+    target = req.session.user;
+  } else if (!roleHint) {
+    target = req.activeUser || req.session.user;
+  }
+
+  if (!target || !target.MaNguoiDung) return target;
+
   try {
     const pool = getPool();
     const res = await pool.request()
-      .input('id', sql.Int, req.session.user.MaNguoiDung)
-      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai FROM NguoiDung WHERE MaNguoiDung = @id');
+      .input('id', sql.Int, target.MaNguoiDung)
+      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
     if (res.recordset.length > 0) {
       const fresh = res.recordset[0];
-      req.session.user.HoTen = fresh.HoTen;
-      req.session.user.AnhDaiDien = fresh.AnhDaiDien || null;
-      req.session.user.SoDienThoai = fresh.SoDienThoai || null;
+      target.HoTen = fresh.HoTen;
+      target.VaiTro = fresh.VaiTro;
+      target.AnhDaiDien = fresh.AnhDaiDien || null;
+      target.SoDienThoai = fresh.SoDienThoai || null;
+      target.MaDinhDanhHS = fresh.MaDinhDanhHS || target.MaDinhDanhHS || null;
+      req.session.roleUsers[fresh.VaiTro] = target;
+      if (req.session.user && req.session.user.MaNguoiDung === fresh.MaNguoiDung) {
+        req.session.user = target;
+      }
     }
   } catch (e) {}
-  return req.session.user;
+  return target;
 }
 
 // GET / → Trang Chủ chính thức từ giaodien8.html
@@ -150,9 +169,10 @@ router.get('/api/leaderboard', async (req, res) => {
   }
 });
 
-// GET /login
+// GET /login (nếu có ?switch=1 thì vẫn hiển thị form để đăng nhập thêm vai trò khác trên tab mới)
 router.get('/login', (req, res) => {
-  if (req.session && req.session.user) {
+  const allowSwitch = req.query.switch === '1' || req.query.mode === 'switch';
+  if (!allowSwitch && req.session && req.session.user) {
     const role = req.session.user.VaiTro;
     if (role === 'Admin' || (typeof role === 'string' && role.toLowerCase() === 'admin')) return res.redirect('/admin');
     if (role === 'Giáo viên' || role === 'Teacher' || (typeof role === 'string' && role.includes('viên'))) return res.redirect('/teacher');
@@ -176,7 +196,7 @@ router.post('/login', async (req, res) => {
     const result = await pool.request()
       .input('email', sql.NVarChar, email)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai
+        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai, MaDinhDanhHS
         FROM NguoiDung
         WHERE Email = @email
       `);
@@ -202,14 +222,18 @@ router.post('/login', async (req, res) => {
       return res.render('login', { error: `Tài khoản đã bị khóa bởi Quản trị viên (DF-07 - ${user.TrangThai}). Vui lòng liên hệ Admin.` });
     }
 
-    req.session.user = {
+    const sessionUserObj = {
       MaNguoiDung: user.MaNguoiDung,
       HoTen: user.HoTen,
       Email: user.Email,
       VaiTro: user.VaiTro,
       AnhDaiDien: user.AnhDaiDien || null,
-      SoDienThoai: user.SoDienThoai || null
+      SoDienThoai: user.SoDienThoai || null,
+      MaDinhDanhHS: user.MaDinhDanhHS || null
     };
+    if (!req.session.roleUsers) req.session.roleUsers = {};
+    req.session.roleUsers[user.VaiTro] = sessionUserObj;
+    req.session.user = sessionUserObj;
 
     return redirectByRole(res, user.VaiTro);
   } catch (err) {
@@ -220,65 +244,67 @@ router.post('/login', async (req, res) => {
 
 // GET /admin
 router.get('/admin', requireRole('Admin'), async (req, res) => {
-  await syncSessionUser(req);
-  res.render('dashboard/admin', { user: req.session.user });
+  const adminUser = (await syncSessionUser(req, 'Admin')) || req.activeUser || req.session.user;
+  res.render('dashboard/admin', { user: adminUser });
 });
 
 // GET /teacher
 router.get('/teacher', requireRole('Giáo viên'), async (req, res) => {
-  await syncSessionUser(req);
-  res.render('dashboard/teacher', { user: req.session.user });
+  const teacherUser = (await syncSessionUser(req, 'Giáo viên')) || req.activeUser || req.session.user;
+  res.render('dashboard/teacher', { user: teacherUser });
 });
 
 // GET /student
 router.get('/student', requireRole('Học sinh'), async (req, res) => {
-  await syncSessionUser(req);
-  res.render('dashboard/student', { user: req.session.user, activeProjectId: req.query.project || null });
+  const studentUser = (await syncSessionUser(req, 'Học sinh')) || req.activeUser || req.session.user;
+  res.render('dashboard/student', { user: studentUser, activeProjectId: req.query.project || null });
 });
 
 // GET /student/project/:id - Trang không gian bài tập & nộp bài chi tiết
 router.get('/student/project/:id', requireRole('Học sinh'), async (req, res) => {
-  await syncSessionUser(req);
-  res.render('dashboard/student', { user: req.session.user, activeProjectId: req.params.id });
+  const studentUser = (await syncSessionUser(req, 'Học sinh')) || req.activeUser || req.session.user;
+  res.render('dashboard/student', { user: studentUser, activeProjectId: req.params.id });
 });
 
 // GET /community - Phân hệ Cộng đồng & Wall of Fame (TTCĐ.01, TTCĐ.02, DF-03)
 router.get('/community', isLoggedIn, async (req, res) => {
-  await syncSessionUser(req);
-  if (req.session.user && req.session.user.VaiTro === 'Học sinh') {
+  const commUser = (await syncSessionUser(req, req.query.role)) || req.activeUser || req.session.user;
+  if (commUser && commUser.VaiTro === 'Học sinh') {
     return res.redirect('/student?view=community-fame');
   }
-  res.render('community', { user: req.session.user });
+  res.render('community', { user: commUser });
 });
 
 // GET /exam - Phòng thi trực tuyến chống gian lận (KTĐG.02 & DF-06)
 router.get('/exam', requireRole('Học sinh'), async (req, res) => {
-  await syncSessionUser(req);
-  res.render('exam', { user: req.session.user });
+  const studentUser = (await syncSessionUser(req, 'Học sinh')) || req.activeUser || req.session.user;
+  res.render('exam', { user: studentUser });
 });
 
 // ==============================================================================
-// MÔ ĐUN QTHT.02: TRA CỨU & CẬP NHẬT HỒ SƠ CÁ NHÂN (/profile)
+// MÔ ĐUN QTHT.02: TRA CỨU & CẬP NHẬT HỒ SƠ CÁ NHÂN (/profile & /profile/:id)
 // ==============================================================================
-router.get('/profile', isLoggedIn, async (req, res) => {
+async function renderProfilePage(req, res, targetUserId, viewerUser) {
+  const isViewingOther = targetUserId !== viewerUser.MaNguoiDung;
   try {
     const pool = getPool();
-    const userId = req.session.user.MaNguoiDung;
 
-    // Lấy thông tin chi tiết người dùng
     const userRes = await pool.request()
-      .input('id', sql.Int, userId)
+      .input('id', sql.Int, targetUserId)
       .query(`
         SELECT MaNguoiDung, HoTen, Email, VaiTro, Lop, TruongHoc, TrangThaiXacThucThe, MaDinhDanhHS, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
         FROM NguoiDung
         WHERE MaNguoiDung = @id
       `);
 
-    const profileData = userRes.recordset[0] || req.session.user;
+    if (userRes.recordset.length === 0) {
+      return res.status(404).send('Không tìm thấy hồ sơ người dùng này.');
+    }
 
-    // Lấy thống kê hoạt động thực hành
+    const profileData = userRes.recordset[0];
+
     const statsRes = await pool.request()
-      .input('id', sql.Int, userId)
+      .input('id', sql.Int, targetUserId)
       .query(`
         SELECT 
           COUNT(bn.MaBaiNop) as TongBaiNop,
@@ -290,19 +316,38 @@ router.get('/profile', isLoggedIn, async (req, res) => {
         WHERE bn.MaNguoiDung = @id
       `);
 
-    res.render('profile', {
-      user: req.session.user,
+    return res.render('profile', {
+      user: viewerUser,
       profile: profileData,
+      isViewingOther,
       stats: statsRes.recordset[0] || { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 }
     });
   } catch (err) {
     console.error('Lỗi tải trang hồ sơ cá nhân:', err.message);
-    res.render('profile', {
-      user: req.session.user,
-      profile: req.session.user,
+    return res.render('profile', {
+      user: viewerUser,
+      profile: viewerUser,
+      isViewingOther: false,
       stats: { TongBaiNop: 0, DiemCaoNhat: 0, DiemTrungBinh: 0, SoBaiDat: 0 }
     });
   }
+}
+
+router.get('/profile', isLoggedIn, async (req, res) => {
+  const viewerUser = (await syncSessionUser(req, req.query.role)) || req.activeUser || req.session.user;
+  return renderProfilePage(req, res, viewerUser.MaNguoiDung, viewerUser);
+});
+
+router.get('/profile/:id', isLoggedIn, async (req, res) => {
+  const viewerUser = (await syncSessionUser(req, req.query.role || (req.session?.roleUsers?.['Giáo viên'] ? 'Giáo viên' : undefined))) || req.activeUser || req.session.user;
+  const targetId = parseInt(req.params.id, 10);
+  if (isNaN(targetId)) {
+    return res.redirect('/profile');
+  }
+  if (targetId !== viewerUser.MaNguoiDung && viewerUser.VaiTro !== 'Giáo viên' && viewerUser.VaiTro !== 'Admin') {
+    return res.redirect('/profile');
+  }
+  return renderProfilePage(req, res, targetId, viewerUser);
 });
 
 // ==============================================================================
@@ -395,8 +440,19 @@ router.get('/print-report', isLoggedIn, async (req, res) => {
   }
 });
 
-// GET /logout
+// GET /logout (hỗ trợ đăng xuất riêng theo ?role=... để không làm mất phiên ở tab vai trò khác)
 router.get('/logout', (req, res) => {
+  const roleParam = req.query.role ? String(req.query.role).trim() : '';
+  if (roleParam && req.session && req.session.roleUsers && req.session.roleUsers[roleParam]) {
+    delete req.session.roleUsers[roleParam];
+    if (req.session.user && req.session.user.VaiTro === roleParam) {
+      const remainingKeys = Object.keys(req.session.roleUsers);
+      req.session.user = remainingKeys.length > 0 ? req.session.roleUsers[remainingKeys[0]] : null;
+    }
+    if (Object.keys(req.session.roleUsers).length > 0) {
+      return res.redirect('/login?switch=1');
+    }
+  }
   req.session.destroy((err) => {
     if (err) console.error('Lỗi hủy session:', err.message);
     res.clearCookie('connect.sid');
