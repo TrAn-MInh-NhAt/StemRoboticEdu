@@ -10,6 +10,33 @@ const { getPool, sql } = require('../config/db');
 
 class HocLieuModel {
   /**
+   * Chuẩn hóa đường dẫn YouTube (watch?v=, youtu.be/, shorts/, /embed/) sang chuẩn iframe /embed/<videoId>
+   */
+  static normalizeYoutubeEmbedUrl(url) {
+    if (!url || typeof url !== 'string') return url || null;
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    const match = trimmed.match(/(?:youtu\.be\/|(?:youtube\.com|youtube-nocookie\.com)\/(?:watch\?.*v=|embed\/|v\/|shorts\/))([a-zA-Z0-9_-]{11})/i);
+    if (match && match[1]) {
+      return `https://www.youtube.com/embed/${match[1]}`;
+    }
+    return trimmed;
+  }
+
+  /**
+   * Bổ sung trường EmbedVideoUrl cho các bản ghi học liệu có liên kết YouTube
+   */
+  static attachEmbedUrl(record) {
+    if (!record) return record;
+    const url = record.DuongDanTep || '';
+    const isYoutube = /(?:youtu\.be\/|youtube\.com|youtube-nocookie\.com)/i.test(url);
+    return {
+      ...record,
+      EmbedVideoUrl: isYoutube ? HocLieuModel.normalizeYoutubeEmbedUrl(url) : null
+    };
+  }
+
+  /**
    * Lấy danh sách tất cả lộ trình học
    */
   static async getAllLoTrinh() {
@@ -107,7 +134,7 @@ class HocLieuModel {
     `;
 
     const result = await request.query(query);
-    return result.recordset;
+    return result.recordset.map(r => HocLieuModel.attachEmbedUrl(r));
   }
 
   /**
@@ -139,7 +166,7 @@ class HocLieuModel {
     const result = await pool.request()
       .input('id', sql.Int, id)
       .query(query);
-    return result.recordset[0] || null;
+    return HocLieuModel.attachEmbedUrl(result.recordset[0] || null);
   }
 
   /**
@@ -170,13 +197,15 @@ class HocLieuModel {
     if (trangThai === 'Xuat ban') trangThai = 'Xuất bản';
     if (trangThai === 'An') trangThai = 'Ẩn';
 
+    const normalizedPath = data.duongDanTep ? HocLieuModel.normalizeYoutubeEmbedUrl(data.duongDanTep) : null;
+
     const result = await pool.request()
       .input('maNguoiDung', sql.Int, data.maNguoiDung || 2)
       .input('maLoTrinh', sql.Int, data.maLoTrinh || null)
       .input('tenHocLieu', sql.NVarChar(200), data.tenHocLieu)
       .input('loaiHocLieu', sql.NVarChar(50), loaiHocLieu)
       .input('noiDung', sql.NVarChar(sql.MAX), data.noiDung || '')
-      .input('duongDanTep', sql.VarChar(255), data.duongDanTep || null)
+      .input('duongDanTep', sql.VarChar(255), normalizedPath)
       .input('coCanCapNhat', sql.Bit, data.coCanCapNhat ? 1 : 0)
       .input('trangThai', sql.NVarChar(30), trangThai)
       .query(query);
@@ -221,12 +250,16 @@ class HocLieuModel {
     // Mặc định tự động tắt cờ DF-05 về 0 khi giáo viên cập nhật bài học
     const coCanCapNhatVal = data.coCanCapNhat !== undefined ? (data.coCanCapNhat ? 1 : 0) : 0;
 
+    const normalizedPath = data.duongDanTep !== undefined
+      ? HocLieuModel.normalizeYoutubeEmbedUrl(data.duongDanTep)
+      : null;
+
     const result = await pool.request()
       .input('id', sql.Int, id)
       .input('tenHocLieu', sql.NVarChar(200), data.tenHocLieu || null)
       .input('loaiHocLieu', sql.NVarChar(50), loaiHocLieu)
       .input('noiDung', sql.NVarChar(sql.MAX), data.noiDung !== undefined ? data.noiDung : null)
-      .input('duongDanTep', sql.VarChar(255), data.duongDanTep !== undefined ? data.duongDanTep : null)
+      .input('duongDanTep', sql.VarChar(255), normalizedPath)
       .input('maLoTrinh', sql.Int, data.maLoTrinh || null)
       .input('trangThai', sql.NVarChar(30), trangThai)
       .input('coCanCapNhat', sql.Bit, coCanCapNhatVal)
@@ -424,7 +457,7 @@ class HocLieuModel {
 
     return {
       keyword,
-      componentsAndGuides: resHocLieu.recordset,
+      componentsAndGuides: resHocLieu.recordset.map(r => HocLieuModel.attachEmbedUrl(r)),
       codeFixTips: resTestCase.recordset
     };
   }
