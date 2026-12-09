@@ -149,6 +149,27 @@
       <!-- Vùng hiển thị Thông báo Hệ thống tự động (HTTB.02) -->
       <div id="systemBroadcastContainer" style="margin-bottom: 24px;"></div>
 
+      <%
+        const _stuCardSt = String(user.TrangThaiXacThucThe || '');
+        const _needsCardUpload = _stuCardSt.includes('Yêu cầu cung cấp') || _stuCardSt.includes('Cần tải');
+      %>
+      <% if (_needsCardUpload) { %>
+        <div id="studentCardRequestBanner" style="margin-bottom: 24px; padding: 16px 20px; border-radius: 20px; background: #FFFBEB; border: 2px solid #D97706; box-shadow: 4px 4px 0 #F59E0B; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <div style="width: 40px; height: 40px; border-radius: 12px; background: rgba(217, 119, 6, 0.14); color: #B45309; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="11" r="2"/><line x1="14" y1="9" x2="19" y2="9"/><line x1="14" y1="13" x2="19" y2="13"/></svg>
+            </div>
+            <div>
+              <div style="font-weight: 800; color: #92400E; font-size: 0.98rem;">Giáo viên yêu cầu cung cấp file ảnh thẻ học sinh để xác minh</div>
+              <div style="font-size: 0.85rem; color: #78350F; margin-top: 2px;">Trạng thái hiện tại: <strong><%= _stuCardSt %></strong>. Vui lòng vào Hồ sơ cá nhân để tải lên ảnh thẻ rõ nét cho GVCN xác thực vào lớp.</div>
+            </div>
+          </div>
+          <a href="/profile?role=H%E1%BB%8Dc%20sinh#studentCardSection" class="btn-playful btn-playful-primary" style="padding: 8px 18px; font-size: 0.88rem; white-space: nowrap;">
+            Tải ảnh thẻ học sinh ngay →
+          </a>
+        </div>
+      <% } %>
+
       <!-- Top Breadcrumb -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px;">
         <div style="font-size: 0.85rem; color: var(--c-text-dim); font-weight: 600;">

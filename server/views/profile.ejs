@@ -167,9 +167,13 @@
                 <%= profile.VaiTro === 'Giáo viên' ? 'Thẻ giáo viên:' : (profile.VaiTro === 'Admin' ? 'Thẻ quản trị:' : 'Thẻ học sinh:') %>
               </span>
               <%
-                const _rawCardSt = profile.VaiTro === 'Học sinh' ? (profile.TrangThaiXacThucThe || 'Đã xác thực') : 'Đã xác thực';
-                const _isCardOk = _rawCardSt.includes('Đã xác thực') || _rawCardSt.includes('Đã duyệt');
-                const _isCardBad = _rawCardSt.includes('Từ chối') || _rawCardSt.includes('Cần tải');
+                const _hasCardImg = Boolean(profile.AnhTheHocSinh && profile.AnhTheHocSinh.trim().length > 0);
+                let _rawCardSt = profile.VaiTro === 'Học sinh' ? (profile.TrangThaiXacThucThe || 'Chờ duyệt thẻ') : 'Đã xác thực';
+                if (profile.VaiTro === 'Học sinh' && !_hasCardImg && _rawCardSt === 'Đã duyệt') {
+                  _rawCardSt = 'Chờ duyệt thẻ';
+                }
+                const _isCardOk = profile.VaiTro !== 'Học sinh' || (_hasCardImg && (_rawCardSt.includes('Đã xác thực') || _rawCardSt.includes('Đã duyệt')));
+                const _isCardBad = _rawCardSt.includes('Yêu cầu cung cấp') || _rawCardSt.includes('Từ chối') || _rawCardSt.includes('Cần tải');
                 const _pillBg = _isCardOk ? 'rgba(4, 120, 87, 0.12)' : (_isCardBad ? 'rgba(220, 38, 38, 0.12)' : 'rgba(255, 184, 0, 0.2)');
                 const _pillColor = _isCardOk ? '#047857' : (_isCardBad ? '#DC2626' : '#B45309');
               %>
@@ -283,12 +287,14 @@
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-top: 8px;">
                   <button type="button" id="btnRejectStudentCard" onclick="teacherVerifyStudentCard(<%= profile.MaNguoiDung %>, 'reject', this)" class="btn btn-secondary btn-sm" style="color: #DC2626; border-color: #DC2626; display: inline-flex; align-items: center; gap: 6px;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                    <span>Yêu cầu tải lại thẻ</span>
+                    <span><%= _hasCardImg ? 'Chưa đạt — Yêu cầu tải lại thẻ' : 'Yêu cầu cung cấp file ảnh thẻ' %></span>
                   </button>
+                  <% if (_hasCardImg) { %>
                   <button type="button" id="btnApproveStudentCard" onclick="teacherVerifyStudentCard(<%= profile.MaNguoiDung %>, 'approve', this)" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                    <span>Xác thực thẻ &amp; Duyệt vào lớp <%= profile.Lop || '10/1' %></span>
+                    <span>Xác nhận đã xác thực thẻ &amp; Duyệt vào lớp <%= profile.Lop || '10/1' %></span>
                   </button>
+                  <% } %>
                 </div>
               <% } %>
             </div>
@@ -391,7 +397,7 @@
       if (!badge) return;
       badge.textContent = statusText;
       const isOk = statusText.includes('Đã xác thực') || statusText.includes('Đã duyệt');
-      const isBad = statusText.includes('Từ chối') || statusText.includes('Cần tải');
+      const isBad = statusText.includes('Yêu cầu cung cấp') || statusText.includes('Từ chối') || statusText.includes('Cần tải');
       badge.style.background = isOk ? 'rgba(4, 120, 87, 0.12)' : (isBad ? 'rgba(220, 38, 38, 0.12)' : 'rgba(255, 184, 0, 0.2)');
       badge.style.color = isOk ? '#047857' : (isBad ? '#DC2626' : '#B45309');
     }

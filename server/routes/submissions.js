@@ -1168,13 +1168,21 @@ router.post('/teacher/approve-student/:id', isTeacherOrAdmin, async (req, res) =
     const pool = getPool();
     const stuRes = await pool.request()
       .input('id', sql.Int, userId)
-      .query('SELECT MaNguoiDung, HoTen, Lop, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
+      .query('SELECT MaNguoiDung, HoTen, Lop, MaDinhDanhHS, AnhTheHocSinh FROM NguoiDung WHERE MaNguoiDung = @id');
 
     if (stuRes.recordset.length === 0) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ học sinh cần xác thực.' });
     }
 
     const stu = stuRes.recordset[0];
+    if (!stu.AnhTheHocSinh || !String(stu.AnhTheHocSinh).trim()) {
+      return res.status(400).json({
+        success: false,
+        missingCard: true,
+        message: `Học sinh ${stu.HoTen} chưa cung cấp file ảnh thẻ học sinh. Vui lòng bấm yêu cầu học sinh tải lên ảnh thẻ trước khi xác thực!`
+      });
+    }
+
     const nextCardStatus = 'Đã xác thực (GVCN duyệt)';
 
     await pool.request()
@@ -1208,14 +1216,15 @@ router.post('/teacher/reject-student-card/:id', isTeacherOrAdmin, async (req, re
     const pool = getPool();
     const stuRes = await pool.request()
       .input('id', sql.Int, userId)
-      .query('SELECT MaNguoiDung, HoTen, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
+      .query('SELECT MaNguoiDung, HoTen, MaDinhDanhHS, AnhTheHocSinh FROM NguoiDung WHERE MaNguoiDung = @id');
 
     if (stuRes.recordset.length === 0) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ học sinh.' });
     }
 
     const stu = stuRes.recordset[0];
-    const nextCardStatus = 'Cần tải lại ảnh thẻ';
+    const hasCard = Boolean(stu.AnhTheHocSinh && String(stu.AnhTheHocSinh).trim());
+    const nextCardStatus = 'Yêu cầu cung cấp ảnh thẻ';
 
     await pool.request()
       .input('id', sql.Int, userId)
@@ -1229,7 +1238,9 @@ router.post('/teacher/reject-student-card/:id', isTeacherOrAdmin, async (req, re
     return res.json({
       success: true,
       trangThaiXacThucThe: nextCardStatus,
-      message: `Đã gửi yêu cầu ${stu.HoTen} (${stu.MaDinhDanhHS || '#' + userId}) tải lại ảnh thẻ học sinh rõ nét hơn.`
+      message: hasCard
+        ? `Ảnh thẻ của ${stu.HoTen} (${stu.MaDinhDanhHS || '#' + userId}) chưa đạt yêu cầu — đã gửi yêu cầu cung cấp lại ảnh thẻ rõ nét.`
+        : `Học sinh ${stu.HoTen} (${stu.MaDinhDanhHS || '#' + userId}) chưa có ảnh thẻ — đã gửi yêu cầu cung cấp file ảnh thẻ học sinh.`
     });
   } catch (err) {
     console.error('Lỗi từ chối ảnh thẻ học sinh:', err);

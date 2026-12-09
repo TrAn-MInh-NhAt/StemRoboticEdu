@@ -270,7 +270,7 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
 | `YC-09` | Loại bỏ tùy chọn tạo/gán vai trò `Admin` trong Admin Dashboard & API | Không còn `<option value="Admin">`; API trả HTTP 400 nếu cố tạo/gán `Admin` | **PASS** |
 | `YC-10` | Admin tạo/phân quyền khi đang mở song song tab vai trò khác (`x-tab-role: Admin`) | Tạo Giáo viên mới thành công HTTP 201, không bị lỗi 403 | **PASS** |
 | `YC-11` | Chuẩn hóa mã định danh toàn hệ thống (`MaDinhDanhHS`) | Admin cố định `AD.00`, Giáo viên `GV.01`..`GV.0n`, Học sinh `HS.XXXXX` | **PASS** |
-| `YC-12` | Học sinh tải ảnh thẻ trên `/profile` (`POST /api/auth/profile/student-card`) & Giáo viên xem/duyệt vào lớp | Ảnh lưu vào CSDL với trạng thái `Chờ duyệt thẻ`; GV xem ảnh trên Danh sách lớp & `/profile/:id`, duyệt (`Đã xác thực (GVCN duyệt)`) hoặc yêu cầu tải lại (`Cần tải lại ảnh thẻ`) | **PASS** |
+| `YC-12` | Bấm nút `Chờ duyệt thẻ` kiểm tra ảnh thẻ, chặn duyệt khi thiếu ảnh, yêu cầu học sinh tải ảnh thẻ & xem thẻ trong Hồ sơ (`/profile/:id`) | Nếu chưa có ảnh bị chặn HTTP `400`; nút `Yêu cầu cung cấp file ảnh thẻ` cập nhật `Yêu cầu cung cấp ảnh thẻ` + hiện banner nhắc học sinh tải ảnh trên `/student`; sau khi HS tải ảnh (`POST /api/auth/profile/student-card`), GV xem thẻ trực tiếp trong modal hoặc `/profile/:id` và xác nhận `Đã xác thực (GVCN duyệt)` | **PASS** |
 
 - **Kết quả thực thi (`node server/tests/test_word_requirements.js`):** **16/16 ca kiểm thử đạt chuẩn PASS (100%)**.
 

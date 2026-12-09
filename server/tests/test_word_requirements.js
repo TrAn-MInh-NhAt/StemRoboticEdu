@@ -522,13 +522,30 @@ async function runTests() {
     );
 
     // -------------------------------------------------------------------------
-    // YC 12: Học sinh tải ảnh thẻ trên /profile -> Giáo viên xem ảnh thẻ & xác thực vào lớp
+    // YC 12: Kiểm tra ràng buộc có ảnh thẻ khi duyệt, nút Chờ duyệt thẻ -> Modal kiểm tra, banner nhắc HS tải thẻ
     // -------------------------------------------------------------------------
     const stuCardJar = createCookieJar();
     await httpCall(port, 'POST', '/api/auth/login', {
       jar: stuCardJar,
       body: { email: testStudentEmail, password: '123456' }
     });
+    const stuIdForCard = createdUserIds[0];
+
+    // Xóa tạm ảnh thẻ để test trường hợp học sinh chưa có file ảnh thẻ
+    await pool.request().input('uid', sql.Int, stuIdForCard).query("UPDATE NguoiDung SET AnhTheHocSinh = NULL, TrangThaiXacThucThe = N'Chờ duyệt thẻ' WHERE MaNguoiDung = @uid");
+
+    const approveMissingCardRes = await httpCall(port, 'POST', `/api/teacher/approve-student/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const reqUploadCardRes = await httpCall(port, 'POST', `/api/teacher/reject-student-card/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const studentDashboardAlertHtml = await httpCall(port, 'GET', '/student', {
+      jar: stuCardJar
+    });
+
     const ownProfileHtml = await httpCall(port, 'GET', '/profile?role=H%E1%BB%8Dc%20sinh', {
       jar: stuCardJar
     });
@@ -546,12 +563,11 @@ async function runTests() {
       createdFiles.push(path.resolve(__dirname, '../../public/uploads/cards', path.basename(upCardProfileRes.json.cardUrl)));
     }
 
-    const stuIdForCard = createdUserIds[0];
-    const rosterBeforeVerify = await httpCall(port, 'GET', '/api/teacher/class-roster?lop=10%2F1', {
+    const rosterAfterUpload = await httpCall(port, 'GET', '/api/teacher/class-roster?lop=10%2F1', {
       jar: sharedJar,
       headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
     });
-    const stuInRoster = (rosterBeforeVerify.json?.students || []).find(s => Number(s.MaNguoiDung) === Number(stuIdForCard));
+    const stuInRoster = (rosterAfterUpload.json?.students || []).find(s => Number(s.MaNguoiDung) === Number(stuIdForCard));
     const teacherInspectProfile = await httpCall(port, 'GET', `/profile/${stuIdForCard}?role=Gi%C3%A1o%20vi%C3%AAn`, {
       jar: sharedJar
     });
@@ -560,30 +576,26 @@ async function runTests() {
       jar: sharedJar,
       headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
     });
-    const rejectCardRes = await httpCall(port, 'POST', `/api/teacher/reject-student-card/${stuIdForCard}`, {
-      jar: sharedJar,
-      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
-    });
-    const dbAfterReject = await pool.request()
+    const dbAfterApprove = await pool.request()
       .input('uid', sql.Int, stuIdForCard)
       .query('SELECT AnhTheHocSinh, TrangThaiXacThucThe FROM NguoiDung WHERE MaNguoiDung = @uid');
 
     assertTest(
       'YC-12',
-      'Học sinh upload ảnh thẻ trên /profile -> GV xem ảnh thẻ & xác thực vào lớp / yêu cầu tải lại',
-      ownProfileHtml.status === 200 &&
-      ownProfileHtml.text.includes('btnPickStudentCardFile') &&
-      upCardProfileRes.status === 200 &&
-      upCardProfileRes.json?.trangThaiXacThucThe === 'Chờ duyệt thẻ' &&
+      'Chặn duyệt khi thiếu ảnh thẻ -> GV yêu cầu tải thẻ -> HS thấy thông báo & upload -> GV kiểm tra xác thực thành công',
+      approveMissingCardRes.status === 400 && approveMissingCardRes.json?.missingCard === true &&
+      reqUploadCardRes.status === 200 && reqUploadCardRes.json?.trangThaiXacThucThe === 'Yêu cầu cung cấp ảnh thẻ' &&
+      studentDashboardAlertHtml.status === 200 && studentDashboardAlertHtml.text.includes('studentCardRequestBanner') &&
+      ownProfileHtml.status === 200 && ownProfileHtml.text.includes('btnPickStudentCardFile') &&
+      upCardProfileRes.status === 200 && upCardProfileRes.json?.trangThaiXacThucThe === 'Chờ duyệt thẻ' &&
       Boolean(stuInRoster && stuInRoster.AnhTheHocSinh === upCardProfileRes.json.cardUrl) &&
       teacherInspectProfile.status === 200 &&
       teacherInspectProfile.text.includes(upCardProfileRes.json.cardUrl) &&
       teacherInspectProfile.text.includes('btnApproveStudentCard') &&
+      reloadTeacherHtml.text.includes('openStudentCardModal(${s.MaNguoiDung})') &&
       approveCardRes.status === 200 &&
-      approveCardRes.json?.trangThaiXacThucThe === 'Đã xác thực (GVCN duyệt)' &&
-      rejectCardRes.status === 200 &&
-      dbAfterReject.recordset[0]?.TrangThaiXacThucThe === 'Cần tải lại ảnh thẻ',
-      `up=${upCardProfileRes.status}, approve=${approveCardRes.status}, reject=${rejectCardRes.status}`
+      dbAfterApprove.recordset[0]?.TrangThaiXacThucThe === 'Đã xác thực (GVCN duyệt)',
+      `missing=${approveMissingCardRes.status}, req=${reqUploadCardRes.status}, up=${upCardProfileRes.status}, approve=${approveCardRes.status}`
     );
 
   } finally {

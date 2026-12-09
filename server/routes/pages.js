@@ -32,7 +32,7 @@ async function syncSessionUser(req, roleHint) {
     const pool = getPool();
     const res = await pool.request()
       .input('id', sql.Int, target.MaNguoiDung)
-      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
+      .query('SELECT MaNguoiDung, HoTen, Email, VaiTro, AnhDaiDien, SoDienThoai, MaDinhDanhHS, AnhTheHocSinh, TrangThaiXacThucThe FROM NguoiDung WHERE MaNguoiDung = @id');
     if (res.recordset.length > 0) {
       const fresh = res.recordset[0];
       target.HoTen = fresh.HoTen;
@@ -40,6 +40,8 @@ async function syncSessionUser(req, roleHint) {
       target.AnhDaiDien = fresh.AnhDaiDien || null;
       target.SoDienThoai = fresh.SoDienThoai || null;
       target.MaDinhDanhHS = fresh.MaDinhDanhHS || target.MaDinhDanhHS || null;
+      target.AnhTheHocSinh = fresh.AnhTheHocSinh || null;
+      target.TrangThaiXacThucThe = fresh.TrangThaiXacThucThe || null;
       req.session.roleUsers[fresh.VaiTro] = target;
       if (req.session.user && req.session.user.MaNguoiDung === fresh.MaNguoiDung) {
         req.session.user = target;

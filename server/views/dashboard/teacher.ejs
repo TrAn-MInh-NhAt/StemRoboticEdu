@@ -2493,7 +2493,11 @@
 
         const cardVerifiedEl = document.getElementById('classCardVerifiedCount');
         if (cardVerifiedEl) {
-          const verifiedCount = activeStudents.filter(s => s.TrangThaiXacThucThe && (s.TrangThaiXacThucThe.includes('Đã xác thực') || s.TrangThaiXacThucThe.includes('Đã duyệt'))).length;
+          const verifiedCount = activeStudents.filter(s => {
+            const hasImg = Boolean(s.AnhTheHocSinh && String(s.AnhTheHocSinh).trim().length > 0);
+            const st = s.TrangThaiXacThucThe || '';
+            return hasImg && (st.includes('Đã xác thực') || st.includes('Đã duyệt'));
+          }).length;
           cardVerifiedEl.textContent = `${verifiedCount} / ${activeStudents.length} thẻ`;
         }
 
@@ -2559,8 +2563,9 @@
         activeStudents.forEach((s) => {
           const tr = document.createElement('tr');
           const rawCardStatus = s.TrangThaiXacThucThe || '';
-          const isCardVerified = rawCardStatus.includes('Đã xác thực') || rawCardStatus.includes('Đã duyệt');
-          const isCardNeedReupload = rawCardStatus.includes('Cần tải') || rawCardStatus.includes('Từ chối');
+          const hasCardImg = Boolean(s.AnhTheHocSinh && String(s.AnhTheHocSinh).trim().length > 0);
+          const isCardVerified = hasCardImg && (rawCardStatus.includes('Đã xác thực') || rawCardStatus.includes('Đã duyệt'));
+          const isCardNeedReupload = rawCardStatus.includes('Yêu cầu cung cấp') || rawCardStatus.includes('Cần tải') || rawCardStatus.includes('Từ chối');
           const isStuck = Boolean(s.BiKetBai);
           const pct = s.TienTrinhPhanTram ?? 0;
           const totalProj = s.TongSoDuAn || data.totalOpenProjects || 5;
@@ -2616,20 +2621,18 @@
               <small class="text-muted">/ 10</small>
             </td>
             <td>
-              ${isCardVerified
-                ? '<span class="badge badge-success" style="display:inline-flex; align-items:center; gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Đã xác thực thẻ</span>'
-                : (isCardNeedReupload
-                    ? '<span class="badge badge-danger">Cần tải lại thẻ</span>'
-                    : '<span class="badge badge-warning">Chờ duyệt thẻ</span>')}
+              <button type="button" onclick="openStudentCardModal(${s.MaNguoiDung})" class="badge ${isCardVerified ? 'badge-success' : (isCardNeedReupload ? 'badge-danger' : 'badge-warning')}" style="cursor:pointer; border: 1.5px solid currentColor; display:inline-flex; align-items:center; gap:5px; font-weight:800; padding: 5px 10px;" title="${hasCardImg ? 'Bấm để kiểm tra ảnh thẻ & xác thực' : 'Học sinh chưa có ảnh thẻ — Bấm để kiểm tra & yêu cầu cung cấp'}">
+                ${isCardVerified
+                  ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><span>Đã xác thực thẻ</span>'
+                  : (isCardNeedReupload
+                      ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>Yêu cầu cung cấp ảnh thẻ</span>'
+                      : '<span>Chờ duyệt thẻ</span>')}
+              </button>
             </td>
             <td style="text-align:right;">
-              <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end; flex-wrap:wrap;">
-                ${s.AnhTheHocSinh ? `<button type="button" onclick="openStudentCardModal(${s.MaNguoiDung})" class="btn btn-secondary btn-sm" title="Xem ảnh thẻ học sinh">Xem thẻ</button>` : ''}
-                ${!isCardVerified ? `<button type="button" onclick="approveStudentFromTeacher(${s.MaNguoiDung})" class="btn btn-primary btn-sm" title="Xác thực thẻ & duyệt vào lớp">Duyệt</button>` : ''}
-                <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ học sinh">
-                  Hồ sơ ↗
-                </a>
-              </div>
+              <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ và thẻ học sinh">
+                Hồ sơ ↗
+              </a>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2646,30 +2649,49 @@
       document.getElementById('cardModalStudentName').textContent = s.HoTen || 'Học sinh';
       document.getElementById('cardModalStudentMeta').textContent = `${s.MaDinhDanhHS || ('#' + s.MaNguoiDung)} · Lớp ${s.Lop || '10/1'} · ${s.Email || ''}`;
 
+      const hasCard = Boolean(s.AnhTheHocSinh && String(s.AnhTheHocSinh).trim().length > 0);
       const badge = document.getElementById('cardModalStatusBadge');
-      const rawSt = s.TrangThaiXacThucThe || 'Chờ duyệt thẻ';
+      const rawSt = (!hasCard && (s.TrangThaiXacThucThe === 'Đã duyệt' || !s.TrangThaiXacThucThe)) ? 'Chờ duyệt thẻ' : (s.TrangThaiXacThucThe || 'Chờ duyệt thẻ');
       badge.textContent = rawSt;
-      const isOk = rawSt.includes('Đã xác thực') || rawSt.includes('Đã duyệt');
-      const isBad = rawSt.includes('Cần tải') || rawSt.includes('Từ chối');
+      const isOk = hasCard && (rawSt.includes('Đã xác thực') || rawSt.includes('Đã duyệt'));
+      const isBad = rawSt.includes('Yêu cầu cung cấp') || rawSt.includes('Cần tải') || rawSt.includes('Từ chối');
       badge.className = 'badge ' + (isOk ? 'badge-success' : (isBad ? 'badge-danger' : 'badge-warning'));
 
       const container = document.getElementById('cardModalImageContainer');
       const rawLink = document.getElementById('cardModalRawLink');
-      if (s.AnhTheHocSinh) {
+      const approveBtn = document.getElementById('cardModalApproveBtn');
+      const rejectBtn = document.getElementById('cardModalRejectBtn');
+
+      if (hasCard) {
         container.innerHTML = `<img src="${s.AnhTheHocSinh}" alt="Thẻ học sinh ${s.HoTen}" style="max-height: 360px; max-width: 100%; border-radius: 10px; object-fit: contain;">`;
         rawLink.href = s.AnhTheHocSinh;
         rawLink.style.display = 'inline-flex';
+        approveBtn.style.display = 'inline-flex';
+        approveBtn.textContent = 'Xác nhận đã xác thực thẻ';
+        rejectBtn.textContent = 'Chưa đạt — Yêu cầu tải lại ảnh thẻ';
       } else {
-        container.innerHTML = '<span class="text-muted">Học sinh chưa tải lên ảnh thẻ</span>';
+        container.innerHTML = `
+          <div style="text-align: center; padding: 18px; max-width: 420px;">
+            <div style="display: inline-flex; width: 46px; height: 46px; border-radius: 50%; background: rgba(220, 38, 38, 0.1); color: #DC2626; align-items: center; justify-content: center; margin-bottom: 10px;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="11" r="2"/><line x1="14" y1="9" x2="19" y2="9"/><line x1="14" y1="13" x2="19" y2="13"/></svg>
+            </div>
+            <div style="font-weight: 800; color: #991B1B; margin-bottom: 6px;">Chưa có file ảnh thẻ học sinh</div>
+            <div style="font-size: 0.85rem; color: var(--c-text-dim); line-height: 1.5;">
+              Học sinh <strong>${s.HoTen}</strong> chưa tải lên file ảnh thẻ để đối chiếu xác minh. Bấm nút bên dưới để yêu cầu học sinh cung cấp ảnh thẻ.
+            </div>
+          </div>
+        `;
         rawLink.style.display = 'none';
+        approveBtn.style.display = 'none';
+        rejectBtn.textContent = 'Yêu cầu cung cấp file ảnh thẻ';
       }
 
       document.getElementById('cardModalProfileLink').href = `/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn`;
-      document.getElementById('cardModalApproveBtn').onclick = async () => {
+      approveBtn.onclick = async () => {
         await approveStudentFromTeacher(s.MaNguoiDung, true);
         closeStudentCardModal();
       };
-      document.getElementById('cardModalRejectBtn').onclick = async () => {
+      rejectBtn.onclick = async () => {
         await rejectStudentCardFromTeacher(s.MaNguoiDung, true);
         closeStudentCardModal();
       };
