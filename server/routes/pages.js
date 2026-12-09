@@ -292,7 +292,7 @@ async function renderProfilePage(req, res, targetUserId, viewerUser) {
     const userRes = await pool.request()
       .input('id', sql.Int, targetUserId)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, VaiTro, Lop, TruongHoc, TrangThaiXacThucThe, MaDinhDanhHS, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
+        SELECT MaNguoiDung, HoTen, Email, VaiTro, Lop, TruongHoc, AnhTheHocSinh, TrangThaiXacThucThe, MaDinhDanhHS, SoDienThoai, AnhDaiDien, TrangThai, NgayTao
         FROM NguoiDung
         WHERE MaNguoiDung = @id
       `);

@@ -268,7 +268,7 @@ async function runTests() {
     });
     const loginStudent = await httpCall(port, 'POST', '/api/auth/login', {
       jar: sharedJar,
-      body: { email: 'hs.kyhai@stemrobotic.edu.vn', password: '123456' }
+      body: { email: 'hs.minhnhat@stemrobotic.edu.vn', password: '123456' }
     });
 
     const reloadAdminHtml = await httpCall(port, 'GET', '/admin', { jar: sharedJar });
@@ -402,8 +402,8 @@ async function runTests() {
     const postsList = forumRes.json?.posts || [];
     const postsSortedDesc = postsList.every((item, i, arr) => i === 0 || Number(arr[i - 1].LuotThich || 0) >= Number(item.LuotThich || 0));
 
-    // Tìm 1 bài của tác giả khác với Phạm Kỳ Hải (MaNguoiDung = 4) để vote rồi unvote lại
-    voterUserId = 4; // Phạm Kỳ Hải
+    // Tìm 1 bài của tác giả khác với Trần Minh Nhật (MaNguoiDung = 3) để vote rồi unvote lại
+    voterUserId = 3; // Trần Minh Nhật
     const otherPost = postsList.find(p => Number(p.MaNguoiDung || p.MaTacGia) !== voterUserId && !p.LaTacGia);
     let voteToggleOk = false;
     if (otherPost) {
@@ -519,6 +519,71 @@ async function runTests() {
       viewTeacherProfile.text.includes('GV.01') &&
       reloadTeacherHtml.text.includes('/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn'),
       `stuStatus=${viewStudentProfile.status}, gvStatus=${viewTeacherProfile.status}`
+    );
+
+    // -------------------------------------------------------------------------
+    // YC 12: Học sinh tải ảnh thẻ trên /profile -> Giáo viên xem ảnh thẻ & xác thực vào lớp
+    // -------------------------------------------------------------------------
+    const stuCardJar = createCookieJar();
+    await httpCall(port, 'POST', '/api/auth/login', {
+      jar: stuCardJar,
+      body: { email: testStudentEmail, password: '123456' }
+    });
+    const ownProfileHtml = await httpCall(port, 'GET', '/profile?role=H%E1%BB%8Dc%20sinh', {
+      jar: stuCardJar
+    });
+    const cardPng = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D]);
+    const cardMp = buildMultipartFormData('cardFile', 'student_id_card_v41.png', 'image/png', cardPng);
+    const upCardProfileRes = await httpCall(port, 'POST', '/api/auth/profile/student-card', {
+      jar: stuCardJar,
+      headers: {
+        'Content-Type': cardMp.contentType,
+        'x-tab-role': encodeURIComponent('Học sinh')
+      },
+      body: cardMp.buffer
+    });
+    if (upCardProfileRes.json?.cardUrl) {
+      createdFiles.push(path.resolve(__dirname, '../../public/uploads/cards', path.basename(upCardProfileRes.json.cardUrl)));
+    }
+
+    const stuIdForCard = createdUserIds[0];
+    const rosterBeforeVerify = await httpCall(port, 'GET', '/api/teacher/class-roster?lop=10%2F1', {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const stuInRoster = (rosterBeforeVerify.json?.students || []).find(s => Number(s.MaNguoiDung) === Number(stuIdForCard));
+    const teacherInspectProfile = await httpCall(port, 'GET', `/profile/${stuIdForCard}?role=Gi%C3%A1o%20vi%C3%AAn`, {
+      jar: sharedJar
+    });
+
+    const approveCardRes = await httpCall(port, 'POST', `/api/teacher/approve-student/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const rejectCardRes = await httpCall(port, 'POST', `/api/teacher/reject-student-card/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const dbAfterReject = await pool.request()
+      .input('uid', sql.Int, stuIdForCard)
+      .query('SELECT AnhTheHocSinh, TrangThaiXacThucThe FROM NguoiDung WHERE MaNguoiDung = @uid');
+
+    assertTest(
+      'YC-12',
+      'Học sinh upload ảnh thẻ trên /profile -> GV xem ảnh thẻ & xác thực vào lớp / yêu cầu tải lại',
+      ownProfileHtml.status === 200 &&
+      ownProfileHtml.text.includes('btnPickStudentCardFile') &&
+      upCardProfileRes.status === 200 &&
+      upCardProfileRes.json?.trangThaiXacThucThe === 'Chờ duyệt thẻ' &&
+      Boolean(stuInRoster && stuInRoster.AnhTheHocSinh === upCardProfileRes.json.cardUrl) &&
+      teacherInspectProfile.status === 200 &&
+      teacherInspectProfile.text.includes(upCardProfileRes.json.cardUrl) &&
+      teacherInspectProfile.text.includes('btnApproveStudentCard') &&
+      approveCardRes.status === 200 &&
+      approveCardRes.json?.trangThaiXacThucThe === 'Đã xác thực (GVCN duyệt)' &&
+      rejectCardRes.status === 200 &&
+      dbAfterReject.recordset[0]?.TrangThaiXacThucThe === 'Cần tải lại ảnh thẻ',
+      `up=${upCardProfileRes.status}, approve=${approveCardRes.status}, reject=${rejectCardRes.status}`
     );
 
   } finally {

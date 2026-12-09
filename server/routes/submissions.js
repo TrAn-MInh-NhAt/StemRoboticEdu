@@ -1159,29 +1159,81 @@ router.get('/teacher/class-roster', isTeacherOrAdmin, async (req, res) => {
 });
 
 router.post('/teacher/approve-student/:id', isTeacherOrAdmin, async (req, res) => {
-  const userId = parseInt(req.params.id);
+  const userId = parseInt(req.params.id, 10);
   if (isNaN(userId)) {
     return res.status(400).json({ success: false, message: 'Mã học sinh không hợp lệ' });
   }
 
   try {
     const pool = getPool();
+    const stuRes = await pool.request()
+      .input('id', sql.Int, userId)
+      .query('SELECT MaNguoiDung, HoTen, Lop, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
+
+    if (stuRes.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ học sinh cần xác thực.' });
+    }
+
+    const stu = stuRes.recordset[0];
+    const nextCardStatus = 'Đã xác thực (GVCN duyệt)';
+
     await pool.request()
       .input('id', sql.Int, userId)
+      .input('xacThuc', sql.NVarChar(50), nextCardStatus)
       .query(`
         UPDATE NguoiDung
         SET TrangThai = N'Đang hoạt động',
-            TrangThaiXacThucThe = N'Đã xác thực (GVCN duyệt)'
+            TrangThaiXacThucThe = @xacThuc
         WHERE MaNguoiDung = @id
       `);
 
     return res.json({
       success: true,
-      message: `Giáo viên chủ nhiệm đã phê duyệt thẻ học sinh #${userId} vào Lớp 10/1 thành công!`
+      trangThaiXacThucThe: nextCardStatus,
+      message: `Giáo viên chủ nhiệm đã xác thực thẻ của ${stu.HoTen} (${stu.MaDinhDanhHS || '#' + userId}) và chấp thuận vào Lớp ${stu.Lop || '10/1'}!`
     });
   } catch (err) {
     console.error('Lỗi GVCN duyệt học sinh:', err);
     return res.status(500).json({ success: false, message: 'Lỗi server khi duyệt học sinh' });
+  }
+});
+
+router.post('/teacher/reject-student-card/:id', isTeacherOrAdmin, async (req, res) => {
+  const userId = parseInt(req.params.id, 10);
+  if (isNaN(userId)) {
+    return res.status(400).json({ success: false, message: 'Mã học sinh không hợp lệ' });
+  }
+
+  try {
+    const pool = getPool();
+    const stuRes = await pool.request()
+      .input('id', sql.Int, userId)
+      .query('SELECT MaNguoiDung, HoTen, MaDinhDanhHS FROM NguoiDung WHERE MaNguoiDung = @id');
+
+    if (stuRes.recordset.length === 0) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ học sinh.' });
+    }
+
+    const stu = stuRes.recordset[0];
+    const nextCardStatus = 'Cần tải lại ảnh thẻ';
+
+    await pool.request()
+      .input('id', sql.Int, userId)
+      .input('xacThuc', sql.NVarChar(50), nextCardStatus)
+      .query(`
+        UPDATE NguoiDung
+        SET TrangThaiXacThucThe = @xacThuc
+        WHERE MaNguoiDung = @id
+      `);
+
+    return res.json({
+      success: true,
+      trangThaiXacThucThe: nextCardStatus,
+      message: `Đã gửi yêu cầu ${stu.HoTen} (${stu.MaDinhDanhHS || '#' + userId}) tải lại ảnh thẻ học sinh rõ nét hơn.`
+    });
+  } catch (err) {
+    console.error('Lỗi từ chối ảnh thẻ học sinh:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi cập nhật trạng thái ảnh thẻ' });
   }
 });
 

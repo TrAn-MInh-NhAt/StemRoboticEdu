@@ -270,8 +270,9 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
 | `YC-09` | Loại bỏ tùy chọn tạo/gán vai trò `Admin` trong Admin Dashboard & API | Không còn `<option value="Admin">`; API trả HTTP 400 nếu cố tạo/gán `Admin` | **PASS** |
 | `YC-10` | Admin tạo/phân quyền khi đang mở song song tab vai trò khác (`x-tab-role: Admin`) | Tạo Giáo viên mới thành công HTTP 201, không bị lỗi 403 | **PASS** |
 | `YC-11` | Chuẩn hóa mã định danh toàn hệ thống (`MaDinhDanhHS`) | Admin cố định `AD.00`, Giáo viên `GV.01`..`GV.0n`, Học sinh `HS.XXXXX` | **PASS** |
+| `YC-12` | Học sinh tải ảnh thẻ trên `/profile` (`POST /api/auth/profile/student-card`) & Giáo viên xem/duyệt vào lớp | Ảnh lưu vào CSDL với trạng thái `Chờ duyệt thẻ`; GV xem ảnh trên Danh sách lớp & `/profile/:id`, duyệt (`Đã xác thực (GVCN duyệt)`) hoặc yêu cầu tải lại (`Cần tải lại ảnh thẻ`) | **PASS** |
 
-- **Kết quả thực thi (`node server/tests/test_word_requirements.js`):** **15/15 ca kiểm thử đạt chuẩn PASS (100%)**.
+- **Kết quả thực thi (`node server/tests/test_word_requirements.js`):** **16/16 ca kiểm thử đạt chuẩn PASS (100%)**.
 
 ---
 
@@ -300,7 +301,7 @@ Qua quá trình rà soát độc lập, cấu hình thực tế CSDL trên máy 
 1. **Phân hệ 3 & các mô đun phụ trách (`QLDA.01`, `KTĐG.01`, `KTĐG.02`, `TTCĐ.02`):** Đã được hoàn thiện 100% chức năng, đạt chuẩn nghiệp vụ và giao diện Neo-Brutalist.
 2. **Luồng dữ liệu tự động hóa DF-06:** Cơ chế phát hiện chuyển tab và khóa phiên thi trực tuyến vận hành chuẩn xác, ngăn chặn hiệu quả hành vi gian lận.
 3. **Phân quyền bảo mật RBAC:** Đảm bảo chặt chẽ, không có lỗ hổng rò rỉ dữ liệu hoặc leo quyền trái phép giữa 4 vai trò.
-4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` đạt **21/21 (100% PASS)** và kịch bản `server/tests/test_word_requirements.js` đạt **15/15 (100% PASS)**.
+4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` đạt **21/21 (100% PASS)** và kịch bản `server/tests/test_word_requirements.js` đạt **16/16 (100% PASS)**.
 
 ### 8.2. Khuyến nghị cho Giảng viên & Trưởng nhóm
 - ✅ **Chấp thuận nghiệm thu:** Đủ điều kiện để Giảng viên hướng dẫn TS. Đặng Hùng Vĩ nghiệm thu đồ án.

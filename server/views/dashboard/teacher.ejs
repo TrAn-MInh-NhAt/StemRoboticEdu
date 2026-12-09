@@ -1113,6 +1113,41 @@
     </div>
   </div>
 
+  <!-- Modal Xem & Xác Thực Ảnh Thẻ Học Sinh Vào Lớp -->
+  <div class="modal-overlay" id="studentCardModal" style="display: none;">
+    <div class="modal-box" style="max-width: 620px;">
+      <div class="modal-header">
+        <h3 style="font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="11" r="2.2"/><line x1="14" y1="9" x2="19" y2="9"/><line x1="14" y1="13" x2="19" y2="13"/></svg>
+          <span>Kiểm Tra &amp; Xác Thực Ảnh Thẻ Học Sinh</span>
+        </h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeStudentCardModal()">&times;</button>
+      </div>
+      <div style="padding: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+          <div>
+            <div style="font-size: 1.05rem; font-weight: 800; color: var(--c-text-main);" id="cardModalStudentName">--</div>
+            <div style="font-size: 0.84rem; color: var(--c-text-dim);" id="cardModalStudentMeta">--</div>
+          </div>
+          <span id="cardModalStatusBadge" class="badge badge-warning">--</span>
+        </div>
+
+        <div id="cardModalImageContainer" style="background: #F8FAFC; border: 1.5px dashed rgba(11,15,25,0.2); border-radius: 14px; padding: 14px; min-height: 200px; display: flex; align-items: center; justify-content: center; margin-bottom: 16px;">
+          <span class="text-muted">Chưa có ảnh thẻ học sinh</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <a href="#" target="_blank" rel="noopener" id="cardModalRawLink" class="btn btn-secondary btn-sm">Mở ảnh gốc ↗</a>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a href="#" id="cardModalProfileLink" class="btn btn-secondary btn-sm">Xem hồ sơ ↗</a>
+            <button type="button" id="cardModalRejectBtn" class="btn btn-secondary btn-sm" style="color: #DC2626; border-color: #DC2626;">Yêu cầu tải lại</button>
+            <button type="button" id="cardModalApproveBtn" class="btn btn-primary btn-sm">Xác thực &amp; Duyệt vào lớp</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // HỆ THỐNG ĐIỀU HƯỚNG TÁCH TRANG ĐỘC LẬP (Mỗi view là một chức năng riêng biệt)
@@ -2458,11 +2493,14 @@
 
         const cardVerifiedEl = document.getElementById('classCardVerifiedCount');
         if (cardVerifiedEl) {
-          const verifiedCount = activeStudents.filter(s => s.TrangThaiXacThucThe && s.TrangThaiXacThucThe.includes('Đã xác thực')).length;
+          const verifiedCount = activeStudents.filter(s => s.TrangThaiXacThucThe && (s.TrangThaiXacThucThe.includes('Đã xác thực') || s.TrangThaiXacThucThe.includes('Đã duyệt'))).length;
           cardVerifiedEl.textContent = `${verifiedCount} / ${activeStudents.length} thẻ`;
         }
 
-        // 2. Hàng đợi chờ duyệt thẻ (nếu có học sinh đăng ký vào lớp 10/1)
+        window.classStudentsMap = new Map();
+        students.forEach(st => window.classStudentsMap.set(Number(st.MaNguoiDung), st));
+
+        // 2. Hàng đợi chờ duyệt thẻ (học sinh mới đăng ký hoặc vừa tải lại ảnh thẻ)
         const pendingSec = document.getElementById('classPendingApprovalSection');
         const pendingBadge = document.getElementById('classPendingCountBadge');
         const pendingList = document.getElementById('classPendingStudentsList');
@@ -2481,21 +2519,27 @@
                   ${ps.HoTen ? ps.HoTen.charAt(0) : 'H'}
                 </div>
                 <div>
-                  <h4 style="font-size:1rem; font-weight:800; color:var(--c-text-main); margin-bottom:2px;">${ps.HoTen}</h4>
-                  <div style="font-size:0.8rem; color:var(--c-text-dim);">${ps.Email}</div>
-                  <div style="font-size:0.75rem; color:#DC2626; font-weight:600; margin-top:2px;">
+                  <h4 style="font-size:1rem; font-weight:800; color:var(--c-text-main); margin-bottom:2px;">${ps.HoTen} <small class="text-muted">(${ps.MaDinhDanhHS || '#' + ps.MaNguoiDung})</small></h4>
+                  <div style="font-size:0.8rem; color:var(--c-text-dim);">${ps.Email} · Lớp ${ps.Lop || '10/1'}</div>
+                  <div style="font-size:0.75rem; color:#B45309; font-weight:700; margin-top:2px;">
                     ${ps.TrangThaiXacThucThe || 'Chờ duyệt thẻ'}
                   </div>
                 </div>
               </div>
               ${ps.AnhTheHocSinh ? `
-                <div style="border-radius:8px; overflow:hidden; border:1px solid #E2E8F0; max-height:100px; display:flex; align-items:center; justify-content:center; background:#F8FAFC;">
-                  <img src="${ps.AnhTheHocSinh}" alt="Thẻ học sinh" style="max-height:100px; width:auto; object-fit:contain;">
+                <div onclick="openStudentCardModal(${ps.MaNguoiDung})" style="cursor:pointer; border-radius:8px; overflow:hidden; border:1px solid #E2E8F0; max-height:130px; display:flex; align-items:center; justify-content:center; background:#F8FAFC;" title="Bấm để phóng to kiểm tra ảnh thẻ">
+                  <img src="${ps.AnhTheHocSinh}" alt="Thẻ học sinh" style="max-height:130px; width:auto; object-fit:contain;">
                 </div>
               ` : ''}
-              <button class="btn btn-primary btn-sm" onclick="approveStudentFromTeacher(${ps.MaNguoiDung})" style="width:100%; justify-content:center;">
-                Duyệt Vào Lớp 10/1
-              </button>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="approveStudentFromTeacher(${ps.MaNguoiDung})" style="flex:1; justify-content:center;">
+                  Duyệt vào lớp ${ps.Lop || '10/1'}
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="rejectStudentCardFromTeacher(${ps.MaNguoiDung})" style="color:#DC2626; border-color:#DC2626;">
+                  Tải lại
+                </button>
+                <a href="/profile/${ps.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm">Hồ sơ ↗</a>
+              </div>
             `;
             pendingList.appendChild(card);
           });
@@ -2514,7 +2558,9 @@
 
         activeStudents.forEach((s) => {
           const tr = document.createElement('tr');
-          const isCardVerified = s.TrangThaiXacThucThe && s.TrangThaiXacThucThe.includes('Đã xác thực');
+          const rawCardStatus = s.TrangThaiXacThucThe || '';
+          const isCardVerified = rawCardStatus.includes('Đã xác thực') || rawCardStatus.includes('Đã duyệt');
+          const isCardNeedReupload = rawCardStatus.includes('Cần tải') || rawCardStatus.includes('Từ chối');
           const isStuck = Boolean(s.BiKetBai);
           const pct = s.TienTrinhPhanTram ?? 0;
           const totalProj = s.TongSoDuAn || data.totalOpenProjects || 5;
@@ -2572,12 +2618,18 @@
             <td>
               ${isCardVerified
                 ? '<span class="badge badge-success" style="display:inline-flex; align-items:center; gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Đã xác thực thẻ</span>'
-                : '<span class="badge badge-warning">Chờ duyệt thẻ</span>'}
+                : (isCardNeedReupload
+                    ? '<span class="badge badge-danger">Cần tải lại thẻ</span>'
+                    : '<span class="badge badge-warning">Chờ duyệt thẻ</span>')}
             </td>
             <td style="text-align:right;">
-              <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ học sinh">
-                Hồ sơ ↗
-              </a>
+              <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end; flex-wrap:wrap;">
+                ${s.AnhTheHocSinh ? `<button type="button" onclick="openStudentCardModal(${s.MaNguoiDung})" class="btn btn-secondary btn-sm" title="Xem ảnh thẻ học sinh">Xem thẻ</button>` : ''}
+                ${!isCardVerified ? `<button type="button" onclick="approveStudentFromTeacher(${s.MaNguoiDung})" class="btn btn-primary btn-sm" title="Xác thực thẻ & duyệt vào lớp">Duyệt</button>` : ''}
+                <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ học sinh">
+                  Hồ sơ ↗
+                </a>
+              </div>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2588,13 +2640,77 @@
       }
     }
 
-    async function approveStudentFromTeacher(userId) {
-      if (!confirm(`Xác nhận phê duyệt thẻ học sinh và chấp thuận vào lớp 10/1 cho học sinh #${userId}?`)) return;
+    function openStudentCardModal(userId) {
+      const s = window.classStudentsMap && window.classStudentsMap.get(Number(userId));
+      if (!s) return;
+      document.getElementById('cardModalStudentName').textContent = s.HoTen || 'Học sinh';
+      document.getElementById('cardModalStudentMeta').textContent = `${s.MaDinhDanhHS || ('#' + s.MaNguoiDung)} · Lớp ${s.Lop || '10/1'} · ${s.Email || ''}`;
+
+      const badge = document.getElementById('cardModalStatusBadge');
+      const rawSt = s.TrangThaiXacThucThe || 'Chờ duyệt thẻ';
+      badge.textContent = rawSt;
+      const isOk = rawSt.includes('Đã xác thực') || rawSt.includes('Đã duyệt');
+      const isBad = rawSt.includes('Cần tải') || rawSt.includes('Từ chối');
+      badge.className = 'badge ' + (isOk ? 'badge-success' : (isBad ? 'badge-danger' : 'badge-warning'));
+
+      const container = document.getElementById('cardModalImageContainer');
+      const rawLink = document.getElementById('cardModalRawLink');
+      if (s.AnhTheHocSinh) {
+        container.innerHTML = `<img src="${s.AnhTheHocSinh}" alt="Thẻ học sinh ${s.HoTen}" style="max-height: 360px; max-width: 100%; border-radius: 10px; object-fit: contain;">`;
+        rawLink.href = s.AnhTheHocSinh;
+        rawLink.style.display = 'inline-flex';
+      } else {
+        container.innerHTML = '<span class="text-muted">Học sinh chưa tải lên ảnh thẻ</span>';
+        rawLink.style.display = 'none';
+      }
+
+      document.getElementById('cardModalProfileLink').href = `/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn`;
+      document.getElementById('cardModalApproveBtn').onclick = async () => {
+        await approveStudentFromTeacher(s.MaNguoiDung, true);
+        closeStudentCardModal();
+      };
+      document.getElementById('cardModalRejectBtn').onclick = async () => {
+        await rejectStudentCardFromTeacher(s.MaNguoiDung, true);
+        closeStudentCardModal();
+      };
+
+      const modal = document.getElementById('studentCardModal');
+      modal.style.display = 'flex';
+      setTimeout(() => modal.classList.add('active'), 10);
+    }
+
+    function closeStudentCardModal() {
+      const modal = document.getElementById('studentCardModal');
+      if (!modal) return;
+      modal.classList.remove('active');
+      setTimeout(() => { modal.style.display = 'none'; }, 200);
+    }
+
+    async function approveStudentFromTeacher(userId, skipConfirm = false) {
+      if (!skipConfirm && !confirm(`Xác nhận phê duyệt thẻ học sinh và chấp thuận vào lớp cho học sinh #${userId}?`)) return;
       try {
         const res = await fetch(`/api/teacher/approve-student/${userId}`, { method: 'POST' });
         const data = await res.json();
         if (data.success) {
-          alert(data.message || 'Đã duyệt học sinh vào lớp 10/1 thành công!');
+          if (typeof showToast === 'function') showToast(data.message || 'Đã xác thực thẻ và duyệt học sinh vào lớp!', 'success');
+          else alert(data.message || 'Đã duyệt học sinh vào lớp thành công!');
+          loadClassRoster();
+        } else {
+          alert('Lỗi: ' + data.message);
+        }
+      } catch (err) {
+        alert('Lỗi kết nối: ' + err.message);
+      }
+    }
+
+    async function rejectStudentCardFromTeacher(userId, skipConfirm = false) {
+      if (!skipConfirm && !confirm(`Yêu cầu học sinh #${userId} tải lại ảnh thẻ học sinh rõ nét hơn?`)) return;
+      try {
+        const res = await fetch(`/api/teacher/reject-student-card/${userId}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          if (typeof showToast === 'function') showToast(data.message || 'Đã yêu cầu học sinh tải lại ảnh thẻ!', 'warning');
+          else alert(data.message);
           loadClassRoster();
         } else {
           alert('Lỗi: ' + data.message);
