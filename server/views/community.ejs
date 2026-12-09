@@ -28,7 +28,12 @@
       <!-- Thẻ người dùng: Bấm để vào Hồ sơ cá nhân -->
       <a href="/profile" class="sidebar-user-card" title="Xem & Cập nhật Hồ sơ cá nhân">
         <div class="user-avatar-circle" style="background: var(--c-primary); color: #FFF;">
-          <%= user.HoTen.charAt(user.HoTen.lastIndexOf(' ') + 1) || 'C' %>
+          <% if (user.AnhDaiDien && user.AnhDaiDien.trim().length > 0) { %>
+            <img src="<%= user.AnhDaiDien %>" alt="Avatar" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+            <span style="display:none;"><%= user.HoTen.charAt(user.HoTen.lastIndexOf(' ') + 1) || 'C' %></span>
+          <% } else { %>
+            <%= user.HoTen.charAt(user.HoTen.lastIndexOf(' ') + 1) || 'C' %>
+          <% } %>
         </div>
         <div class="user-meta">
           <div class="user-name" style="display: flex; align-items: center; gap: 6px;">
@@ -521,10 +526,10 @@
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
               ${resolveBtnHtml}
-              <!-- Nút Like (Thích) -->
-              <button class="btn btn-secondary btn-sm" id="like-btn-${pid}" onclick="likePost(${pid}, this)" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; transition:all 0.2s;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
-                <span id="like-count-${pid}">${p.LuotThich || p.SoLuotBinhChon || 0}</span> Thích
+              <!-- Nút Like (Thích / Bỏ thích) -->
+              <button class="btn btn-secondary btn-sm" id="like-btn-${pid}" onclick="likePost(${pid}, this)" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; transition:all 0.2s; ${p.DaBinhChon ? 'background:rgba(220,38,38,0.1); color:#DC2626; border-color:#DC2626;' : ''}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="${p.DaBinhChon ? '#DC2626' : 'none'}" stroke="currentColor" stroke-width="2.5"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+                <span id="like-count-${pid}">${p.LuotThich || p.SoLuotBinhChon || 0}</span> <span id="like-label-${pid}">${p.DaBinhChon ? 'Đã thích' : 'Thích'}</span>
               </button>
               <!-- Nút Toggle Bình Luận -->
               <button class="btn btn-secondary btn-sm" onclick="toggleComments(${pid})" style="display:inline-flex; align-items:center; gap:6px; font-weight:700;">
@@ -585,21 +590,32 @@
           res = await fetch(`/api/community/posts/${postId}/vote`, { method: 'POST' });
         }
         const result = await res.json().catch(() => ({}));
-        if (res.status === 409 || result.alreadyVoted) {
-          if (typeof showToast === 'function') showToast(result.message || 'Bạn đã bình chọn cho nội dung này rồi!');
-          else alert(result.message || 'Bạn đã bình chọn cho nội dung này rồi!');
+        if (res.status === 403 || result.selfVoteBlocked) {
+          const msg = result.message || 'Bạn không thể tự bình chọn bài viết của chính mình!';
+          if (typeof showToast === 'function') showToast(msg);
+          else alert(msg);
           return;
         }
         if (!res.ok) return;
         if (result.success) {
           const countSpan = document.getElementById(`like-count-${postId}`);
-          if (countSpan) countSpan.textContent = result.likes || result.votes || 0;
-          btn.style.background = 'rgba(220, 38, 38, 0.1)';
-          btn.style.color = '#DC2626';
-          btn.style.borderColor = '#DC2626';
+          const labelSpan = document.getElementById(`like-label-${postId}`);
+          if (countSpan) countSpan.textContent = result.likes ?? result.votes ?? 0;
           const svg = btn.querySelector('svg');
-          if (svg) svg.setAttribute('fill', '#DC2626');
-          if (typeof showToast === 'function') showToast('Cảm ơn bạn đã thích bài thảo luận!');
+          if (result.voted) {
+            btn.style.background = 'rgba(220, 38, 38, 0.1)';
+            btn.style.color = '#DC2626';
+            btn.style.borderColor = '#DC2626';
+            if (svg) svg.setAttribute('fill', '#DC2626');
+            if (labelSpan) labelSpan.textContent = 'Đã thích';
+          } else {
+            btn.style.background = '';
+            btn.style.color = '';
+            btn.style.borderColor = '';
+            if (svg) svg.setAttribute('fill', 'none');
+            if (labelSpan) labelSpan.textContent = 'Thích';
+          }
+          if (typeof showToast === 'function') showToast(result.message || (result.voted ? 'Bình chọn thành công!' : 'Đã bỏ bình chọn!'));
         }
       } catch (err) {
         console.error('Lỗi like:', err);

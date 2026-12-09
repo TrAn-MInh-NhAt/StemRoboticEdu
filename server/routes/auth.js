@@ -1,7 +1,36 @@
 const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { getPool, sql } = require('../config/db');
+
+const avatarUploadDir = path.join(__dirname, '../../public/uploads/avatars');
+if (!fs.existsSync(avatarUploadDir)) {
+  fs.mkdirSync(avatarUploadDir, { recursive: true });
+}
+
+const avatarStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, avatarUploadDir),
+  filename: (req, file, cb) => {
+    const ext = (path.extname(file.originalname) || '.jpg').toLowerCase();
+    const uid = (req.session && req.session.user && req.session.user.MaNguoiDung) || 'user';
+    cb(null, `avatar-${uid}-${Date.now()}${ext}`);
+  }
+});
+
+const uploadAvatar = multer({
+  storage: avatarStorage,
+  limits: { fileSize: 3 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) {
+      return cb(null, true);
+    }
+    return cb(new Error('Chỉ hỗ trợ tệp ảnh (.jpg, .jpeg, .png, .webp, .gif)'));
+  }
+});
 
 // POST /api/auth/register - Đăng ký & Kích hoạt tài khoản Học sinh kèm xác thực Thẻ học sinh
 router.post('/register', async (req, res) => {
@@ -110,7 +139,7 @@ router.post('/login', async (req, res) => {
     const result = await pool.request()
       .input('email', sql.NVarChar, email)
       .query(`
-        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai
+        SELECT MaNguoiDung, HoTen, Email, MatKhau, VaiTro, TrangThai, AnhDaiDien, SoDienThoai
         FROM NguoiDung
         WHERE Email = @email
       `);
@@ -165,7 +194,9 @@ router.post('/login', async (req, res) => {
       MaNguoiDung: user.MaNguoiDung,
       HoTen: user.HoTen,
       Email: user.Email,
-      VaiTro: user.VaiTro
+      VaiTro: user.VaiTro,
+      AnhDaiDien: user.AnhDaiDien || null,
+      SoDienThoai: user.SoDienThoai || null
     };
 
     return res.json({
@@ -173,7 +204,8 @@ router.post('/login', async (req, res) => {
       user: {
         MaNguoiDung: user.MaNguoiDung,
         HoTen: user.HoTen,
-        VaiTro: user.VaiTro
+        VaiTro: user.VaiTro,
+        AnhDaiDien: user.AnhDaiDien || null
       }
     });
   } catch (err) {
@@ -291,8 +323,52 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // ==============================================================================
-// 2. MÔ ĐUN QTHT.02: CẬP NHẬT HỒ SƠ CÁ NHÂN & ĐỔI MẬT KHẨU
+// 2. MÔ ĐUN QTHT.02: CẬP NHẬT HỒ SƠ CÁ NHÂN, TẢI ẢNH ĐẠI DIỆN & ĐỔI MẬT KHẨU
 // ==============================================================================
+
+// POST /api/auth/profile/avatar - Tải trực tiếp ảnh đại diện từ máy lên server (QTHT.02)
+router.post('/profile/avatar', (req, res) => {
+  const user = (req.session && req.session.user)
+    ? req.session.user
+    : (process.env.NODE_ENV !== 'production' && req.headers['x-user-id']
+      ? { MaNguoiDung: parseInt(req.headers['x-user-id'], 10) }
+      : null);
+
+  if (!user) {
+    return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để tải ảnh đại diện' });
+  }
+
+  uploadAvatar.single('avatarFile')(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ success: false, message: uploadErr.message || 'Lỗi tải tệp ảnh đại diện' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Vui lòng chọn tệp ảnh hợp lệ từ máy tính' });
+    }
+
+    const avatarUrl = `/public/uploads/avatars/${req.file.filename}`;
+    try {
+      const pool = getPool();
+      await pool.request()
+        .input('id', sql.Int, user.MaNguoiDung)
+        .input('anhDaiDien', sql.VarChar(255), avatarUrl)
+        .query('UPDATE NguoiDung SET AnhDaiDien = @anhDaiDien WHERE MaNguoiDung = @id');
+
+      if (req.session && req.session.user) {
+        req.session.user.AnhDaiDien = avatarUrl;
+      }
+
+      return res.json({
+        success: true,
+        avatarUrl,
+        message: 'Tải lên và cập nhật ảnh đại diện thành công!'
+      });
+    } catch (err) {
+      console.error('Lỗi lưu ảnh đại diện:', err.message);
+      return res.status(500).json({ success: false, message: 'Lỗi server khi lưu ảnh đại diện' });
+    }
+  });
+});
 
 // POST /api/auth/profile - Cập nhật thông tin cá nhân và đồng bộ Session
 router.post('/profile', async (req, res) => {
