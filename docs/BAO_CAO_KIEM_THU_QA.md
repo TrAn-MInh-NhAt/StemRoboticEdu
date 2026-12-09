@@ -219,8 +219,8 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
   - Watchdog giám sát phát hiện tiến trình vượt ngưỡng thời gian quy định, tự động gửi tín hiệu `SIGKILL` tiêu diệt tiến trình.
 - **Kết quả thực tế:** Tiến trình bị ngắt dứt khoát tại thời điểm **1527ms**, trả về cờ `isKilled: true`, giải phóng toàn bộ tài nguyên CPU. Ca kiểm thử đạt trạng thái **PASS**.
 
-### 6.3. Lọc từ khóa vi phạm & Gắn nhãn "Đã giải quyết" diễn đàn (TTCĐ.02)
-- **Mục tiêu:** Làm sạch môi trường thảo luận học thuật, ngăn chặn ngôn từ phi sư phạm hoặc hành vi gian lận thi cử.
+### 6.3. Lọc từ khóa vi phạm, Chặn tự bình chọn & Gắn nhãn "Đã giải quyết" diễn đàn (TTCĐ.02)
+- **Mục tiêu:** Làm sạch môi trường thảo luận học thuật, ngăn chặn gian lận bình chọn và ngôn từ phi sư phạm.
 - **Kịch bản 1 (Lọc từ khóa):**
   - Gửi bài viết có chứa các từ khóa cấm: `"cheat"`, `"hack điểm"`, `"lộ đề"`.
   - Kết quả: Server phát hiện từ khóa vi phạm, từ chối lưu bài và trả về mã lỗi **HTTP 400 Bad Request** kèm thông điệp rõ ràng: *"Nội dung chứa từ khóa vi phạm quy chuẩn cộng đồng STEM Robotic Edu (TTCĐ.02)."* -> **PASS**.
@@ -228,6 +228,13 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
   - Tác giả bài viết gửi yêu cầu `POST /api/community/posts/:id/resolve`.
   - Kết quả: Server kiểm tra quyền sở hữu, cập nhật `TrangThai = N'Đã giải quyết'` -> **PASS**.
   - Người dùng lạ (không phải tác giả hoặc giáo viên) cố tình gửi yêu cầu resolve bài viết: Server từ chối với mã lỗi **HTTP 403 Forbidden** -> **PASS**.
+- **Kịch bản 3 (Chống tự bình chọn & bình chọn trùng lặp):**
+  - Tác giả cố tự bình chọn bài viết của chính mình (`POST /api/community/posts/:id/vote`): Server từ chối với **HTTP 403 Forbidden** (`selfVoteBlocked: true`) -> **PASS**.
+  - Người dùng khác bình chọn lần 1: Thành công (**HTTP 200**), bình chọn lần 2 cho cùng bài: Bị chặn **HTTP 409 Conflict** (`alreadyVoted: true`) -> **PASS**.
+
+### 6.5. Theo dõi tiến độ lớp, Lọc lớp & Cảnh báo học sinh kẹt bài (KTĐG.01)
+- **Mục tiêu:** Cho phép giáo viên lọc theo lớp hoặc toàn bộ lớp, theo dõi `%` tiến độ thực tế và tự động phát hiện, tô đỏ cảnh báo học sinh không có tiến triển bài mới quá ngưỡng ngày quy định (`stuckDays`, mặc định `7` ngày).
+- **Kịch bản:** Gọi `GET /api/teacher/class-roster?lop=10/1&stuckDays=1` với quyền Giáo viên; hệ thống trả danh sách lớp `availableClasses`, tổng dự án mở `totalOpenProjects`, số lượng học sinh bị kẹt `stuckCount`, cờ `BiKetBai` và `SoNgayKhongTienTrien` để tô đỏ hàng cảnh báo trên `/teacher` -> **PASS (`KTĐG01-EDGE-01`)**.
 
 ### 6.4. Phòng chống vòng lặp chuyển hướng vô tận (ERR_TOO_MANY_REDIRECTS) & Chuẩn hóa Unicode Tiếng Việt CSDL
 - **Mục tiêu:** Khắc phục triệt để lỗi chuyển hướng vòng lặp vô hạn `ERR_TOO_MANY_REDIRECTS` trên route `/login` khi người dùng truy cập trang đăng nhập hoặc click đăng nhập từ trang chủ.
@@ -270,7 +277,7 @@ Qua quá trình rà soát độc lập, cấu hình thực tế CSDL trên máy 
 1. **Phân hệ 3 & các mô đun phụ trách (`QLDA.01`, `KTĐG.01`, `KTĐG.02`, `TTCĐ.02`):** Đã được hoàn thiện 100% chức năng, đạt chuẩn nghiệp vụ và giao diện Neo-Brutalist.
 2. **Luồng dữ liệu tự động hóa DF-06:** Cơ chế phát hiện chuyển tab và khóa phiên thi trực tuyến vận hành chuẩn xác, ngăn chặn hiệu quả hành vi gian lận.
 3. **Phân quyền bảo mật RBAC:** Đảm bảo chặt chẽ, không có lỗ hổng rò rỉ dữ liệu hoặc leo quyền trái phép giữa 4 vai trò.
-4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` chạy độc lập thành công 18/18 ca kiểm thử với tỷ lệ Đạt **100%**.
+4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` chạy độc lập thành công 21/21 ca kiểm thử với tỷ lệ Đạt **100%**.
 
 ### 8.2. Khuyến nghị cho Giảng viên & Trưởng nhóm
 - ✅ **Chấp thuận nghiệm thu:** Đủ điều kiện để Giảng viên hướng dẫn TS. Đặng Hùng Vĩ nghiệm thu đồ án.

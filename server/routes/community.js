@@ -161,9 +161,18 @@ const likePostHandler = async (req, res) => {
 
     const checkPost = await pool.request()
       .input('id', sql.Int, postId)
-      .query('SELECT MaNoiDung FROM NoiDungCongDong WHERE MaNoiDung = @id');
+      .query('SELECT MaNoiDung, MaNguoiDung FROM NoiDungCongDong WHERE MaNoiDung = @id');
     if (checkPost.recordset.length === 0) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy bài viết' });
+    }
+
+    // Chống tự bình chọn bài viết/dự án của chính mình (TTCĐ.02)
+    if (parseInt(checkPost.recordset[0].MaNguoiDung, 10) === parseInt(userId, 10)) {
+      return res.status(403).json({
+        success: false,
+        selfVoteBlocked: true,
+        message: 'Bạn không thể tự bình chọn cho chính bài viết/dự án của mình (TTCĐ.02).'
+      });
     }
 
     const dupCheck = await pool.request()

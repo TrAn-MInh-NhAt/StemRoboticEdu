@@ -997,60 +997,112 @@ router.get('/submissions/:id', isLoggedIn, async (req, res) => {
 });
 
 // =========================================================================
-// 8. QUẢN LÝ LỚP HỌC CHO GIÁO VIÊN CHỦ NHIỆM (TS. ĐẶNG HÙNG VĨ - LỚP 10/1)
+// 8. QUẢN LÝ LỚP HỌC & THEO DÕI TIẾN ĐỘ (KTĐG.01 - TS. ĐẶNG HÙNG VĨ - LỚP 10/1)
 // =========================================================================
 router.get('/teacher/class-roster', isTeacherOrAdmin, async (req, res) => {
   try {
     const pool = getPool();
     const teacherId = getTeacherId(req) || 2;
+    const requestedLop = (req.query.lop || '').toString().trim();
+    const stuckThresholdDays = Math.max(1, parseInt(req.query.stuckDays, 10) || 7);
 
-    const classRes = await pool.request()
-      .input('teacherId', sql.Int, teacherId)
-      .query(`
-        SELECT TOP 1 MaLop, TenLop, KhoiLop, NienKhoa, MoTa
-        FROM LopHoc
-        WHERE MaGiaoVienCN = @teacherId OR TenLop = N'10/1'
-        ORDER BY MaLop ASC
-      `);
+    const [classRes, allClassesRes, openProjRes] = await Promise.all([
+      pool.request()
+        .input('teacherId', sql.Int, teacherId)
+        .query(`
+          SELECT TOP 1 MaLop, TenLop, KhoiLop, NienKhoa, MoTa
+          FROM LopHoc
+          WHERE MaGiaoVienCN = @teacherId OR TenLop = N'10/1'
+          ORDER BY MaLop ASC
+        `),
+      pool.request().query(`
+        SELECT TenLop FROM LopHoc
+        UNION
+        SELECT DISTINCT Lop AS TenLop FROM NguoiDung WHERE VaiTro = N'Học sinh' AND Lop IS NOT NULL AND LTRIM(RTRIM(Lop)) <> ''
+        ORDER BY TenLop ASC
+      `),
+      pool.request().query(`
+        SELECT COUNT(*) AS TongSoDuAn FROM DuAnBaiTap WHERE TrangThai != N'Đã đóng'
+      `)
+    ]);
 
-    const lopInfo = classRes.recordset[0] || { TenLop: '10/1', KhoiLop: 10, NienKhoa: '2025-2026', MoTa: 'Lớp Chuyên Kỹ Thuật Robotics 10/1' };
+    const defaultLop = classRes.recordset[0] || { TenLop: '10/1', KhoiLop: 10, NienKhoa: '2025-2026', MoTa: 'Lớp Chuyên Kỹ Thuật Robotics 10/1' };
+    const selectedLop = requestedLop || defaultLop.TenLop;
+    const totalOpenProjects = Math.max(1, parseInt(openProjRes.recordset[0]?.TongSoDuAn, 10) || 5);
+    const availableClasses = allClassesRes.recordset.map(r => r.TenLop).filter(Boolean);
+    if (!availableClasses.includes(defaultLop.TenLop)) availableClasses.unshift(defaultLop.TenLop);
 
-    const studentsRes = await pool.request()
-      .input('tenLop', sql.NVarChar, lopInfo.TenLop)
-      .query(`
-        SELECT 
-          nd.MaNguoiDung, nd.HoTen, nd.Email, nd.Lop, nd.TruongHoc, nd.MaDinhDanhHS,
-          nd.TrangThaiXacThucThe, nd.TrangThai, nd.AnhTheHocSinh, nd.NgayTao,
-          (
-            SELECT COUNT(DISTINCT bn.MaDuAn)
-            FROM BaiNop bn
-            JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
-            WHERE bn.MaNguoiDung = nd.MaNguoiDung AND (kq.KetQuaVideo = N'Đạt' OR kq.TongDiem >= 5.0)
-          ) AS SoDuAnHoanThanh,
-          (
-            SELECT ROUND(AVG(kq.TongDiem), 1)
-            FROM BaiNop bn
-            JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
-            WHERE bn.MaNguoiDung = nd.MaNguoiDung AND kq.TongDiem IS NOT NULL
-          ) AS DiemTrungBinh
-        FROM NguoiDung nd
-        WHERE nd.VaiTro = N'Học sinh' AND (nd.Lop = @tenLop OR nd.Lop IS NULL)
-        ORDER BY nd.TrangThai DESC, nd.HoTen ASC
-      `);
+    const stuReq = pool.request();
+    let lopFilterSql = '';
+    if (selectedLop !== 'all') {
+      stuReq.input('tenLop', sql.NVarChar, selectedLop);
+      lopFilterSql = selectedLop === defaultLop.TenLop
+        ? 'AND (nd.Lop = @tenLop OR nd.Lop IS NULL)'
+        : 'AND nd.Lop = @tenLop';
+    }
 
+    const studentsRes = await stuReq.query(`
+      SELECT 
+        nd.MaNguoiDung, nd.HoTen, nd.Email, nd.Lop, nd.TruongHoc, nd.MaDinhDanhHS,
+        nd.TrangThaiXacThucThe, nd.TrangThai, nd.AnhTheHocSinh, nd.NgayTao,
+        (
+          SELECT COUNT(DISTINCT bn.MaDuAn)
+          FROM BaiNop bn
+          JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
+          WHERE bn.MaNguoiDung = nd.MaNguoiDung AND (kq.KetQuaVideo = N'Đạt' OR kq.TongDiem >= 5.0)
+        ) AS SoDuAnHoanThanh,
+        (
+          SELECT ROUND(AVG(kq.TongDiem), 1)
+          FROM BaiNop bn
+          JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
+          WHERE bn.MaNguoiDung = nd.MaNguoiDung AND kq.TongDiem IS NOT NULL
+        ) AS DiemTrungBinh,
+        (
+          SELECT MAX(COALESCE(kq.NgayChotDiem, bn.ThoiGianNop))
+          FROM BaiNop bn
+          LEFT JOIN KetQuaDiem kq ON bn.MaBaiNop = kq.MaBaiNop
+          WHERE bn.MaNguoiDung = nd.MaNguoiDung
+        ) AS LanHoatDongCuoi
+      FROM NguoiDung nd
+      WHERE nd.VaiTro = N'Học sinh' ${lopFilterSql}
+      ORDER BY nd.TrangThai DESC, nd.HoTen ASC
+    `);
+
+    const nowMs = Date.now();
+    let stuckCount = 0;
     const students = studentsRes.recordset.map(s => {
       const completed = s.SoDuAnHoanThanh || 0;
-      const pct = Math.min(100, Math.round((completed / 5) * 100));
+      const pct = Math.min(100, Math.round((completed / totalOpenProjects) * 100));
+      const lastActivity = s.LanHoatDongCuoi ? new Date(s.LanHoatDongCuoi) : new Date(s.NgayTao || nowMs);
+      const inactiveDays = Math.max(0, Math.floor((nowMs - lastActivity.getTime()) / (1000 * 60 * 60 * 24)));
+      const isStuck = (s.TrangThai === 'Đang hoạt động') && (completed < totalOpenProjects) && (inactiveDays >= stuckThresholdDays);
+      if (isStuck) stuckCount++;
+
+      let danhHieu = 'Đang Khởi Động';
+      if (pct >= 100) danhHieu = 'Bậc Thầy Robotics';
+      else if (pct >= 60) danhHieu = 'Kỹ Sư Thực Hành';
+      else if (completed >= 1) danhHieu = 'Học Viên Tích Cực';
+
       return {
         ...s,
+        DanhHieu: danhHieu,
+        SoDuAnDat: completed,
+        TongSoDuAn: totalOpenProjects,
         TienTrinhPhanTram: pct,
-        SoDuAnDatText: `${completed}/5 Dự án`
+        SoDuAnDatText: `${completed}/${totalOpenProjects} Dự án`,
+        SoNgayKhongTienTrien: inactiveDays,
+        BiKetBai: isStuck,
+        LyDoCanhBao: isStuck ? `Chưa hoàn thành bài mới trong ${inactiveDays} ngày (ngưỡng ${stuckThresholdDays} ngày)` : null
       };
     });
 
     return res.json({
       success: true,
-      lop: lopInfo,
+      lop: { ...defaultLop, TenLopHienTai: selectedLop },
+      availableClasses,
+      stuckThresholdDays,
+      totalOpenProjects,
+      stuckCount,
       students
     });
   } catch (err) {

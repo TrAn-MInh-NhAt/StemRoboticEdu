@@ -585,9 +585,10 @@
           res = await fetch(`/api/community/posts/${postId}/vote`, { method: 'POST' });
         }
         const result = await res.json().catch(() => ({}));
-        if (res.status === 409 || result.alreadyVoted) {
-          if (typeof showToast === 'function') showToast(result.message || 'Bạn đã bình chọn cho nội dung này rồi!');
-          else alert(result.message || 'Bạn đã bình chọn cho nội dung này rồi!');
+        if (res.status === 409 || result.alreadyVoted || res.status === 403 || result.selfVoteBlocked) {
+          const msg = result.message || (res.status === 403 ? 'Bạn không thể tự bình chọn bài viết của chính mình!' : 'Bạn đã bình chọn cho nội dung này rồi!');
+          if (typeof showToast === 'function') showToast(msg);
+          else alert(msg);
           return;
         }
         if (!res.ok) return;

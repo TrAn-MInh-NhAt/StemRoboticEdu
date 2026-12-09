@@ -427,6 +427,62 @@ async function runEdgeCasesSuite() {
       `Mã HTTP: ${strangerResolve.statusCode}`
     );
 
+    // 4.4 Chống tự bình chọn bài viết của chính mình (TTCĐ.02 -> HTTP 403)
+    const selfVoteRes = await makeRequest(port, 'POST', `/api/community/posts/${newPostId}/vote`, {
+      'x-role': 'Student',
+      'x-user-id': String(testStudentId)
+    });
+
+    assertTest('TTCĐ02-EDGE-04', 'Tác giả tự bình chọn bài viết của chính mình: Bị chặn HTTP 403',
+      selfVoteRes.statusCode === 403 && selfVoteRes.json && selfVoteRes.json.selfVoteBlocked === true,
+      `Mã HTTP: ${selfVoteRes.statusCode}, Thông báo: "${selfVoteRes.json ? selfVoteRes.json.message : ''}"`
+    );
+
+    // 4.5 Người dùng khác bình chọn 1 lần thành công (200), bình chọn lần 2 bị chặn trùng lặp (409)
+    const otherVoterId = testStudentId === 4 ? 3 : 4;
+    const firstVoteRes = await makeRequest(port, 'POST', `/api/community/posts/${newPostId}/vote`, {
+      'x-role': 'Student',
+      'x-user-id': String(otherVoterId)
+    });
+    const dupVoteRes = await makeRequest(port, 'POST', `/api/community/posts/${newPostId}/vote`, {
+      'x-role': 'Student',
+      'x-user-id': String(otherVoterId)
+    });
+
+    assertTest('TTCĐ02-EDGE-05', 'Bình chọn hợp lệ 1 lần (200) & chặn bình chọn trùng lặp lần 2 (409)',
+      firstVoteRes.statusCode === 200 && dupVoteRes.statusCode === 409 && dupVoteRes.json && dupVoteRes.json.alreadyVoted === true,
+      `Lần 1: HTTP ${firstVoteRes.statusCode} | Lần 2: HTTP ${dupVoteRes.statusCode}`
+    );
+
+    // Dọn dẹp bài đăng kiểm thử tạm để giữ sạch CSDL hiển thị Web
+    if (newPostId) {
+      await pool.request().input('pid', sql.Int, newPostId).query('DELETE FROM BinhChon WHERE MaNoiDung = @pid; DELETE FROM NoiDungCongDong WHERE MaNoiDung = @pid;');
+    }
+
+    // =========================================================================
+    // PHẦN 5: TÌNH HUỐNG BIÊN KTĐG.01 (LỌC LỚP & CẢNH BÁO HỌC SINH KẸT BÀI)
+    // =========================================================================
+    logBanner('5. KIỂM THỬ KTĐG.01: LỌC LỚP & PHÁT HIỆN HỌC SINH KẸT BÀI');
+
+    const rosterRes = await makeRequest(port, 'GET', '/api/teacher/class-roster?lop=10/1&stuckDays=1', {
+      'x-role': 'Teacher',
+      'x-user-id': '2'
+    });
+    const hasRosterSchema = Boolean(
+      rosterRes.statusCode === 200 &&
+      rosterRes.json &&
+      rosterRes.json.success === true &&
+      Array.isArray(rosterRes.json.availableClasses) &&
+      typeof rosterRes.json.stuckCount === 'number' &&
+      Array.isArray(rosterRes.json.students) &&
+      rosterRes.json.students.every(s => typeof s.BiKetBai === 'boolean' && typeof s.SoNgayKhongTienTrien === 'number')
+    );
+
+    assertTest('KTĐG01-EDGE-01', 'API Tiến độ Lớp hỗ trợ lọc lớp, thống kê ngưỡng kẹt bài & gắn cờ BiKetBai',
+      hasRosterSchema,
+      `Số HS: ${rosterRes.json?.students?.length || 0}, Số HS kẹt bài: ${rosterRes.json?.stuckCount ?? 'N/A'}, Danh sách lớp: ${(rosterRes.json?.availableClasses || []).join(', ')}`
+    );
+
   } finally {
     // Đóng server kiểm thử và đóng kết nối CSDL sạch sẽ
     testServer.close();

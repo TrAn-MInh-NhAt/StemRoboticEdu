@@ -793,12 +793,30 @@
         </div>
       </div>
 
-      <!-- Bảng danh sách học sinh Lớp 10/1 -->
+      <!-- Bảng danh sách học sinh & Theo dõi tiến độ học tập (KTĐG.01) -->
       <section class="card" style="border: 1.5px solid rgba(11, 15, 25, 0.08);">
         <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
           <div>
-            <h3 class="card-title" style="font-size: 1.25rem; font-weight: 800;">Danh Sách Học Sinh Lớp 10/1</h3>
-            <p class="card-subtitle">Theo dõi tiến trình bài tập, điểm số trung bình và trạng thái định danh phòng Lab.</p>
+            <h3 class="card-title" style="font-size: 1.25rem; font-weight: 800;">Danh Sách &amp; Tiến Độ Học Sinh (KTĐG.01)</h3>
+            <p class="card-subtitle">Theo dõi tiến trình bài tập, điểm trung bình và tự động tô đỏ cảnh báo học sinh kẹt bài quá hạn.</p>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <label for="filterRosterClass" style="font-size: 0.82rem; font-weight: 700; color: var(--c-text-main); white-space: nowrap;">Lớp:</label>
+              <select id="filterRosterClass" class="form-control" style="font-size: 0.82rem; padding: 6px 10px; min-width: 130px;" onchange="loadClassRoster()">
+                <option value="10/1">Lớp 10/1</option>
+                <option value="all">Tất cả lớp</option>
+              </select>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <label for="filterStuckDays" style="font-size: 0.82rem; font-weight: 700; color: var(--c-text-main); white-space: nowrap;">Cảnh báo kẹt:</label>
+              <select id="filterStuckDays" class="form-control" style="font-size: 0.82rem; padding: 6px 10px;" onchange="loadClassRoster()">
+                <option value="3">&ge; 3 ngày</option>
+                <option value="7" selected>&ge; 7 ngày</option>
+                <option value="14">&ge; 14 ngày</option>
+              </select>
+            </div>
+            <span id="classStuckBadge" class="badge badge-success" style="font-size: 0.8rem;">0 kẹt bài</span>
           </div>
         </div>
 
@@ -2329,11 +2347,32 @@
     // =========================================================================
     async function loadClassRoster() {
       try {
-        const res = await fetch('/api/teacher/class-roster');
+        const classSel = document.getElementById('filterRosterClass');
+        const stuckSel = document.getElementById('filterStuckDays');
+        const selectedLop = classSel ? classSel.value : '10/1';
+        const stuckDays = stuckSel ? stuckSel.value : '7';
+
+        const res = await fetch(`/api/teacher/class-roster?lop=${encodeURIComponent(selectedLop)}&stuckDays=${encodeURIComponent(stuckDays)}`);
         const data = await res.json();
         if (!data.success) {
           console.error('Không thể tải danh sách lớp:', data.message);
           return;
+        }
+
+        if (classSel && Array.isArray(data.availableClasses)) {
+          const prevVal = selectedLop;
+          classSel.innerHTML = data.availableClasses.map(c => `<option value="${c}">Lớp ${c}</option>`).join('') +
+            '<option value="all">Tất cả lớp</option>';
+          if ([...classSel.options].some(o => o.value === prevVal)) {
+            classSel.value = prevVal;
+          }
+        }
+
+        const stuckBadge = document.getElementById('classStuckBadge');
+        if (stuckBadge) {
+          const sc = data.stuckCount || 0;
+          stuckBadge.className = sc > 0 ? 'badge badge-danger' : 'badge badge-success';
+          stuckBadge.textContent = sc > 0 ? `${sc} HS kẹt bài (> ${data.stuckThresholdDays || 7} ngày)` : '0 HS kẹt bài';
         }
 
         const students = data.students || [];
@@ -2347,7 +2386,7 @@
         const avgProgressEl = document.getElementById('classAvgProgress');
         if (avgProgressEl) {
           const avgProg = activeStudents.length > 0
-            ? Math.round(activeStudents.reduce((acc, s) => acc + (s.TienTrinhPhanTram || 0), 0) / activeStudents.length)
+            ? Math.round(activeStudents.reduce((acc, s) => acc + (s.TienTrinhPhanTram ?? 0), 0) / activeStudents.length)
             : 0;
           avgProgressEl.textContent = `${avgProg}%`;
         }
@@ -2355,7 +2394,7 @@
         const avgScoreEl = document.getElementById('classAvgScore');
         if (avgScoreEl) {
           const avgScore = activeStudents.length > 0
-            ? (activeStudents.reduce((acc, s) => acc + (s.DiemTrungBinh || 0), 0) / activeStudents.length).toFixed(1)
+            ? (activeStudents.reduce((acc, s) => acc + (Number(s.DiemTrungBinh) || 0), 0) / activeStudents.length).toFixed(1)
             : '0.0';
           avgScoreEl.textContent = `${avgScore} / 10đ`;
         }
@@ -2419,38 +2458,58 @@
         activeStudents.forEach((s) => {
           const tr = document.createElement('tr');
           const isCardVerified = s.TrangThaiXacThucThe && s.TrangThaiXacThucThe.includes('Đã xác thực');
+          const isStuck = Boolean(s.BiKetBai);
+          const pct = s.TienTrinhPhanTram ?? 0;
+          const totalProj = s.TongSoDuAn || data.totalOpenProjects || 5;
+          const completedProj = s.SoDuAnDat ?? 0;
+          const avgDiem = (s.DiemTrungBinh !== null && s.DiemTrungBinh !== undefined) ? Number(s.DiemTrungBinh).toFixed(1) : '0.0';
+          const barColor = isStuck ? '#DC2626' : 'var(--c-primary)';
+
+          if (isStuck) {
+            tr.style.background = '#FEF2F2';
+            tr.style.borderLeft = '4px solid #DC2626';
+          }
 
           tr.innerHTML = `
             <td><strong>#${s.MaNguoiDung}</strong></td>
             <td>
               <div style="display:flex; align-items:center; gap:10px;">
-                <div style="width:36px; height:36px; border-radius:50%; background:rgba(90,82,255,0.12); color:var(--c-primary); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.95rem; flex-shrink:0;">
+                <div style="width:36px; height:36px; border-radius:50%; background:${isStuck ? 'rgba(220,38,38,0.12)' : 'rgba(90,82,255,0.12)'}; color:${isStuck ? '#DC2626' : 'var(--c-primary)'}; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.95rem; flex-shrink:0;">
                   ${s.HoTen.charAt(0)}
                 </div>
                 <div>
-                  <strong style="color:var(--c-text-main); font-size:0.95rem;">${s.HoTen}</strong>
+                  <strong style="color:${isStuck ? '#991B1B' : 'var(--c-text-main)'}; font-size:0.95rem;">${s.HoTen}</strong>
+                  <span style="font-size:0.74rem; color:var(--c-text-dim); margin-left:4px;">(${s.Lop || '10/1'})</span>
                   <br><small class="text-muted">${s.Email}</small>
                 </div>
               </div>
             </td>
             <td>
               <span class="badge badge-primary" style="font-weight:700; font-size:0.75rem;">
-                ${s.DanhHieu || 'Bậc Thầy Robotics'}
+                ${s.DanhHieu || 'Đang Khởi Động'}
               </span>
+              ${isStuck ? `
+                <div style="margin-top:4px;">
+                  <span class="badge badge-danger" style="display:inline-flex; align-items:center; gap:4px; font-size:0.72rem;" title="${s.LyDoCanhBao || ''}">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    Kẹt bài (${s.SoNgayKhongTienTrien} ngày)
+                  </span>
+                </div>
+              ` : ''}
             </td>
             <td>
               <div style="min-width:140px;">
                 <div style="display:flex; justify-content:space-between; font-size:0.8rem; font-weight:700; margin-bottom:4px;">
-                  <span style="color:var(--c-primary);">${s.TienTrinhPhanTram || 100}%</span>
-                  <span style="color:var(--c-text-dim);">${s.SoDuAnDat || 5}/5 dự án</span>
+                  <span style="color:${barColor};">${pct}%</span>
+                  <span style="color:var(--c-text-dim);">${completedProj}/${totalProj} dự án</span>
                 </div>
                 <div style="background:#E2E8F0; height:6px; border-radius:3px; overflow:hidden;">
-                  <div style="background:var(--c-primary); width:${s.TienTrinhPhanTram || 100}%; height:100%;"></div>
+                  <div style="background:${barColor}; width:${pct}%; height:100%;"></div>
                 </div>
               </div>
             </td>
             <td>
-              <strong style="font-size:1.05rem; color:var(--c-text-main);">${s.DiemTrungBinh ? s.DiemTrungBinh.toFixed(1) : '10.0'}</strong>
+              <strong style="font-size:1.05rem; color:${isStuck ? '#DC2626' : 'var(--c-text-main)'};">${avgDiem}</strong>
               <small class="text-muted">/ 10</small>
             </td>
             <td>
