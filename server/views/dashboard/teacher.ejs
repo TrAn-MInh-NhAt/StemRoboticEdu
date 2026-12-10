@@ -830,20 +830,27 @@
               </select>
             </div>
             <span id="classStuckBadge" class="badge badge-success" style="font-size: 0.8rem;">0 kẹt bài</span>
+            <button type="button" id="btnRunAutoReminders" onclick="runAutoInactiveReminders(this)" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;" title="Quét và gửi thông báo nhắc nhở tự động cho tất cả học sinh quá hạn chưa nộp bài">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span>Nhắc nhở tự động</span>
+            </button>
+            <button type="button" onclick="openReminderHistoryModal()" class="btn btn-secondary btn-sm" style="white-space: nowrap;">
+              Lịch sử nhắc nhở
+            </button>
           </div>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive" style="overflow-x: auto;">
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width: 70px;">Mã</th>
+                <th style="width: 72px;">Mã</th>
                 <th>Học Sinh</th>
                 <th>Danh Hiệu STEM</th>
                 <th>Tiến Trình Hoàn Thành</th>
-                <th>Điểm Trung Bình</th>
+                <th>Điểm TB</th>
                 <th>Trạng Thái Thẻ</th>
-                <th style="text-align: right; width: 140px;">Thao Tác</th>
+                <th style="text-align: right; min-width: 190px;">Thao Tác</th>
               </tr>
             </thead>
             <tbody id="classStudentsTableBody">
@@ -1231,6 +1238,41 @@
         <div style="display: flex; justify-content: flex-end; gap: 10px;">
           <a href="#" id="progModalProfileLink" class="btn btn-primary btn-sm">Mở Hồ Sơ Chi Tiết ↗</a>
           <button type="button" class="btn btn-secondary btn-sm" onclick="closeStudentProgressModal()">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lịch Sử Nhắc Nhở Tự Động (> 7 Ngày Chưa Làm Bài) -->
+  <div class="modal-overlay" id="reminderHistoryModal" style="display: none;">
+    <div class="modal-box" style="max-width: 780px; width: 95%;">
+      <div class="modal-header">
+        <h3 style="font-size: 1.12rem; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>Lịch Sử Luồng Tự Động Nhắc Nhở Học Sinh (&gt; 7 Ngày)</span>
+        </h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeReminderHistoryModal()">&times;</button>
+      </div>
+      <div style="padding: 24px; max-height: 75vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+          <p style="font-size: 0.84rem; color: var(--c-text-dim); margin: 0;">Hệ thống tự động quét định kỳ mỗi 6 giờ và ghi nhận lịch sử nhắc bài của từng học sinh quá hạn.</p>
+          <button type="button" class="btn btn-primary btn-sm" onclick="runAutoInactiveReminders(this, true)">Quét &amp; gửi ngay</button>
+        </div>
+        <div class="table-container" style="overflow-x: auto;">
+          <table style="font-size: 0.84rem;">
+            <thead>
+              <tr>
+                <th>Học Sinh</th>
+                <th>Nội Dung Nhắc Nhở</th>
+                <th>Mức Độ</th>
+                <th>Trạng Thái</th>
+                <th>Thời Điểm</th>
+              </tr>
+            </thead>
+            <tbody id="reminderHistoryTableBody">
+              <tr><td colspan="5" class="text-muted" style="text-align:center;">Đang tải lịch sử nhắc nhở...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -2718,11 +2760,12 @@
               </button>
             </td>
             <td style="text-align:right;">
-              <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end;">
-                <button type="button" onclick="openStudentProgressModal(${s.MaNguoiDung})" class="btn btn-primary btn-sm" title="Theo dõi chi tiết tiến độ học tập từng bài của ${s.HoTen}">
+              <div style="display:inline-flex; gap:5px; align-items:center; justify-content:flex-end; white-space:nowrap;">
+                ${isStuck ? `<button type="button" onclick="sendManualReminder(${s.MaNguoiDung}, this)" class="btn btn-secondary btn-sm" style="padding:5px 8px; font-size:0.76rem; color:#DC2626; border-color:#DC2626;" title="Gửi nhắc nhở làm bài ngay cho ${s.HoTen}">Nhắc bài</button>` : ''}
+                <button type="button" onclick="openStudentProgressModal(${s.MaNguoiDung})" class="btn btn-primary btn-sm" style="padding:5px 9px; font-size:0.76rem;" title="Theo dõi chi tiết tiến độ học tập từng bài của ${s.HoTen}">
                   Tiến độ
                 </button>
-                <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" title="Xem hồ sơ và thẻ học sinh">
+                <a href="/profile/${s.MaNguoiDung}?role=Gi%C3%A1o%20vi%C3%AAn" class="btn btn-secondary btn-sm" style="padding:5px 9px; font-size:0.76rem;" title="Xem hồ sơ và thẻ học sinh">
                   Hồ sơ ↗
                 </a>
               </div>
@@ -2747,7 +2790,7 @@
       document.getElementById('progModalProjectsBody').innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center;">Đang tải dữ liệu...</td></tr>';
 
       try {
-        const stuckDays = document.getElementById('stuckDaysThreshold')?.value || 7;
+        const stuckDays = document.getElementById('filterStuckDays')?.value || 7;
         const res = await fetch(`/api/teacher/students/${studentId}/progress?stuckDays=${encodeURIComponent(stuckDays)}`);
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -2817,6 +2860,87 @@
 
     function closeStudentProgressModal() {
       const modal = document.getElementById('studentProgressModal');
+      if (!modal) return;
+      modal.classList.remove('active');
+      setTimeout(() => { modal.style.display = 'none'; }, 200);
+    }
+
+    async function runAutoInactiveReminders(btn, refreshModal = false) {
+      const stuckDays = document.getElementById('filterStuckDays')?.value || 7;
+      const lop = document.getElementById('filterRosterClass')?.value || 'all';
+      try {
+        if (btn) btn.disabled = true;
+        const res = await fetch('/api/teacher/reminders/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stuckDays, lop })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Không thể chạy luồng nhắc nhở.');
+        if (typeof showToast === 'function') showToast(data.message, data.sentCount > 0 ? 'success' : 'warning');
+        else alert(data.message);
+        if (refreshModal) await loadReminderHistory();
+      } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message, 'error');
+        else alert(err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function sendManualReminder(studentId, btn) {
+      try {
+        if (btn) btn.disabled = true;
+        const res = await fetch(`/api/teacher/reminders/send/${studentId}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Không thể gửi nhắc nhở.');
+        if (typeof showToast === 'function') showToast(data.message, 'success');
+        else alert(data.message);
+      } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message, 'error');
+        else alert(err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loadReminderHistory() {
+      const tbody = document.getElementById('reminderHistoryTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center;">Đang tải...</td></tr>';
+      try {
+        const res = await fetch('/api/teacher/reminders/history');
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Lỗi tải lịch sử.');
+        const rows = data.reminders || [];
+        if (rows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center; padding: 18px;">Chưa có nhắc nhở tự động nào được gửi.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(r => `
+          <tr>
+            <td><strong>${r.HoTen}</strong><br><small class="text-muted">${r.MaDinhDanhHS || ('#' + r.MaNguoiDung)} · Lớp ${r.Lop || '10/1'}</small></td>
+            <td><strong>${r.TieuDe}</strong><br><small class="text-muted">${r.NoiDung}</small></td>
+            <td><span class="badge ${r.MucDoUuTien === 'Khẩn cấp' ? 'badge-danger' : 'badge-warning'}">${r.MucDoUuTien || 'Cao'}</span></td>
+            <td><span class="badge ${r.TrangThai === 'Đã hoàn thành' ? 'badge-success' : (r.TrangThai === 'Đã xem' ? 'badge-primary' : 'badge-warning')}">${r.TrangThai}</span></td>
+            <td style="white-space:nowrap; font-size:0.8rem;">${r.NgayTaoFmt || '--'}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:#DC2626; text-align:center;">${err.message}</td></tr>`;
+      }
+    }
+
+    function openReminderHistoryModal() {
+      const modal = document.getElementById('reminderHistoryModal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      setTimeout(() => modal.classList.add('active'), 10);
+      loadReminderHistory();
+    }
+
+    function closeReminderHistoryModal() {
+      const modal = document.getElementById('reminderHistoryModal');
       if (!modal) return;
       modal.classList.remove('active');
       setTimeout(() => { modal.style.display = 'none'; }, 200);

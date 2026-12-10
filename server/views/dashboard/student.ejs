@@ -170,6 +170,9 @@
         </div>
       <% } %>
 
+      <!-- Vùng hiển thị Nhắc nhở tự động quá 7 ngày chưa nộp bài -->
+      <div id="studentAutoReminderContainer" style="margin-bottom: 20px;"></div>
+
       <!-- Top Breadcrumb -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px;">
         <div style="font-size: 0.85rem; color: var(--c-text-dim); font-weight: 600;">
@@ -4098,12 +4101,59 @@ int main() {
       switchView(targetView, { fromPopstate: true });
     });
 
+    async function loadMyAutoReminders() {
+      const container = document.getElementById('studentAutoReminderContainer');
+      if (!container) return;
+      try {
+        const res = await fetch('/api/support/my-reminders');
+        const data = await res.json();
+        if (!data.success || !Array.isArray(data.reminders) || data.reminders.length === 0) {
+          container.innerHTML = '';
+          return;
+        }
+        container.innerHTML = data.reminders.map(r => `
+          <div id="stu-reminder-${r.MaHoTro}" style="margin-bottom: 14px; padding: 16px 20px; border-radius: 20px; background: #FFF5F5; border: 2px solid #DC2626; box-shadow: 4px 4px 0 #DC2626; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 260px;">
+              <div style="width: 40px; height: 40px; border-radius: 12px; background: rgba(220, 38, 38, 0.12); color: #DC2626; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
+                  <span class="badge badge-danger">${r.MucDoUuTien === 'Khẩn cấp' ? 'NHẮC NHỞ KHẨN CẤP' : 'NHẮC NHỞ TIẾN ĐỘ'}</span>
+                  <span style="font-size: 0.78rem; color: #991B1B; font-weight: 700;">${r.NgayTaoFmt || ''}</span>
+                </div>
+                <div style="font-weight: 800; color: #991B1B; font-size: 0.98rem;">${r.TieuDe}</div>
+                <div style="font-size: 0.85rem; color: #7F1D1D; line-height: 1.5; margin-top: 3px;">${r.NoiDung}</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" onclick="switchView('lotrinh')" class="btn-playful btn-playful-primary" style="padding: 8px 16px; font-size: 0.85rem;">Vào làm bài ngay →</button>
+              <button type="button" onclick="dismissMyReminder(${r.MaHoTro})" class="btn btn-secondary btn-sm">Đã hiểu</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error('Lỗi loadMyAutoReminders:', e);
+      }
+    }
+
+    async function dismissMyReminder(id) {
+      try {
+        const res = await fetch(`/api/support/my-reminders/${id}/dismiss`, { method: 'POST' });
+        if (res.ok) {
+          const el = document.getElementById(`stu-reminder-${id}`);
+          if (el) el.remove();
+        }
+      } catch (_) {}
+    }
+
     // Khởi chạy khi vào trang
     syncViewFromHash({ replace: true });
     loadLoTrinhAndProjects();
     loadMySubmissions();
     performLookup();
     loadSystemBroadcasts();
+    loadMyAutoReminders();
   </script>
   <script src="/js/theme-engine.js"></script>
 </body>

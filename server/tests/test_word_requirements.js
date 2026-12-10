@@ -25,7 +25,9 @@ const adminRoutes = require('../routes/admin');
 const communityRoutes = require('../routes/community');
 const submissionRoutes = require('../routes/submissions');
 const examRoutes = require('../routes/exam');
+const supportRoutes = require('../routes/support');
 const pageRoutes = require('../routes/pages');
+const { resolveStudentRemindersOnSubmission } = require('../utils/inactiveReminder');
 
 const C = {
   reset: '\x1b[0m',
@@ -156,6 +158,7 @@ async function runTests() {
   app.use('/api/thaoluan', communityRoutes);
   app.use('/api/exam', examRoutes);
   app.use('/api/exams', examRoutes);
+  app.use('/api/support', supportRoutes);
   app.use('/api', submissionRoutes);
   app.use('/', pageRoutes);
 
@@ -170,6 +173,7 @@ async function runTests() {
   let originalProj1Status = null;
   let votedPostId = null;
   let voterUserId = null;
+  let maxHoTroBeforeY14 = null;
 
   try {
     // -------------------------------------------------------------------------
@@ -681,9 +685,85 @@ async function runTests() {
       `lockedSubmit=${lockedSubmitRes.status}, unlockedP2=${afterP2?.isUnlocked}, unlockedP4=${afterP4?.isUnlocked}, prog=${progSummary.soDuAnDat}/${progSummary.tongSoDuAn}`
     );
 
+    // -------------------------------------------------------------------------
+    // YC 14: Luồng tự động nhắc nhở học sinh quá 7 ngày chưa làm bài
+    // -------------------------------------------------------------------------
+    const maxHotroRes = await pool.request().query('SELECT ISNULL(MAX(MaHoTro), 0) AS MaxId FROM HoTroThongBao');
+    maxHoTroBeforeY14 = maxHotroRes.recordset[0]?.MaxId || 0;
+
+    // Lùi thời gian hoạt động của học sinh test về 10 ngày trước để kiểm tra ngưỡng > 7 ngày
+    await pool.request()
+      .input('uid', sql.Int, stuIdForCard)
+      .query('UPDATE KetQuaDiem SET NgayChotDiem = DATEADD(DAY, -10, GETDATE()) WHERE MaBaiNop IN (SELECT MaBaiNop FROM BaiNop WHERE MaNguoiDung = @uid)');
+    await pool.request()
+      .input('uid', sql.Int, stuIdForCard)
+      .query('UPDATE BaiNop SET ThoiGianNop = DATEADD(DAY, -10, GETDATE()) WHERE MaNguoiDung = @uid');
+
+    const sweepFirstRes = await httpCall(port, 'POST', '/api/teacher/reminders/run', {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') },
+      body: { stuckDays: 7, lop: '10/1' }
+    });
+    const sweepRepeatRes = await httpCall(port, 'POST', '/api/teacher/reminders/run', {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') },
+      body: { stuckDays: 7, lop: '10/1' }
+    });
+
+    const stuRemListRes = await httpCall(port, 'GET', '/api/support/my-reminders', {
+      jar: stuCardJar,
+      headers: { 'x-tab-role': encodeURIComponent('Học sinh') }
+    });
+    const myRem = (stuRemListRes.json?.reminders || []).find(r => Number(r.MaNguoiDung) === Number(stuIdForCard));
+
+    const teacherHistRes = await httpCall(port, 'GET', '/api/teacher/reminders/history', {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+
+    let dismissOk = false;
+    if (myRem) {
+      const disRes = await httpCall(port, 'POST', `/api/support/my-reminders/${myRem.MaHoTro}/dismiss`, {
+        jar: stuCardJar,
+        headers: { 'x-tab-role': encodeURIComponent('Học sinh') }
+      });
+      const afterDisRes = await httpCall(port, 'GET', '/api/support/my-reminders', {
+        jar: stuCardJar,
+        headers: { 'x-tab-role': encodeURIComponent('Học sinh') }
+      });
+      dismissOk = disRes.status === 200 && !(afterDisRes.json?.reminders || []).some(r => r.MaHoTro === myRem.MaHoTro);
+    }
+
+    // Kiểm tra gửi nhắc nhở thủ công 1 học sinh + tự động đóng nhắc nhở khi học sinh nộp bài
+    const manualSendRes = await httpCall(port, 'POST', `/api/teacher/reminders/send/${stuIdForCard}`, {
+      jar: sharedJar,
+      headers: { 'x-tab-role': encodeURIComponent('Giáo viên') }
+    });
+    const resolvedCount = await resolveStudentRemindersOnSubmission(pool, stuIdForCard);
+
+    assertTest(
+      'YC-14',
+      'Luồng tự động nhắc nhở HS quá 7 ngày chưa làm bài (chống spam 24h, lịch sử GV, banner HS, tự đóng khi nộp bài)',
+      sweepFirstRes.status === 200 && sweepFirstRes.json?.sentCount >= 1 &&
+      (sweepFirstRes.json?.remindedStudents || []).some(s => Number(s.MaNguoiDung) === Number(stuIdForCard)) &&
+      sweepRepeatRes.status === 200 && sweepRepeatRes.json?.skippedCount >= 1 &&
+      Boolean(myRem) &&
+      teacherHistRes.status === 200 && (teacherHistRes.json?.reminders || []).some(r => Number(r.MaNguoiDung) === Number(stuIdForCard)) &&
+      dismissOk &&
+      manualSendRes.status === 200 && resolvedCount >= 1 &&
+      reloadStudentHtml.text.includes('loadMyAutoReminders') &&
+      reloadTeacherHtml.text.includes('runAutoInactiveReminders'),
+      `sent=${sweepFirstRes.json?.sentCount}, skipped=${sweepRepeatRes.json?.skippedCount}, dismiss=${dismissOk}, resolved=${resolvedCount}`
+    );
+
   } finally {
     // Cleanup DB test records & files
     try {
+      if (maxHoTroBeforeY14 !== null) {
+        await pool.request()
+          .input('maxId', sql.Int, maxHoTroBeforeY14)
+          .query(`DELETE FROM HoTroThongBao WHERE MaHoTro > @maxId AND LoaiThongTin = N'Nhắc nhở tự động'`);
+      }
       if (originalProj1Status) {
         await pool.request()
           .input('st', sql.NVarChar, originalProj1Status)
@@ -694,6 +774,7 @@ async function runTests() {
         await pool.request().input('id', sql.Int, createdExamSubId).query(`DELETE FROM BaiNop WHERE MaBaiNop = @id`);
       }
       for (const uid of createdUserIds) {
+        await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM HoTroThongBao WHERE MaNguoiDung = @uid`);
         await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM KetQuaDiem WHERE MaBaiNop IN (SELECT MaBaiNop FROM BaiNop WHERE MaNguoiDung = @uid)`);
         await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM BaiNop WHERE MaNguoiDung = @uid`);
         await pool.request().input('uid', sql.Int, uid).query(`DELETE FROM NguoiDung WHERE MaNguoiDung = @uid`);

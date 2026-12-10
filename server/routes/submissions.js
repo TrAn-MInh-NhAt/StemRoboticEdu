@@ -6,6 +6,7 @@ const multer = require('multer');
 const axios = require('axios');
 const { getPool, sql } = require('../config/db');
 const { isLoggedIn, requireRole, isTeacherOrAdmin } = require('../middleware/authMiddleware');
+const { runInactiveStudentReminderSweep, resolveStudentRemindersOnSubmission } = require('../utils/inactiveReminder');
 
 // Cấu hình thư mục lưu file nộp bài
 const uploadDir = path.join(__dirname, '../uploads/submissions');
@@ -493,6 +494,11 @@ router.post('/submissions', requireRole('Học sinh'), upload.single('codeFile')
         INSERT INTO KetQuaDiem (MaBaiNop, MaMayCham, DiemCode, KetQuaCode, LogLoi, ThoiGianChay_ms)
         VALUES (@maBaiNop, @maMayCham, @diemCode, @ketQuaCode, @logLoi, @thoiGianChay)
       `);
+
+    // Tự động đóng nhắc nhở quá hạn nếu học sinh vừa quay lại nộp bài
+    try {
+      await resolveStudentRemindersOnSubmission(pool, maNguoiDung);
+    } catch (_) {}
 
     // Kiểm tra mở khóa tự động các thử thách cấp cao hơn (DF-02) khi Code đạt chuẩn
     let unlockedProjects = [];
@@ -1483,6 +1489,91 @@ router.get('/student/progress', isLoggedIn, async (req, res) => {
   } catch (err) {
     console.error('Lỗi lấy tiến độ cá nhân học sinh:', err);
     return res.status(500).json({ success: false, message: 'Lỗi server khi lấy tiến độ cá nhân.' });
+  }
+});
+
+// =========================================================================
+// 10. LUỒNG TỰ ĐỘNG NHẮC NHỞ HỌC SINH QUÁ 7 NGÀY CHƯA LÀM BÀI
+// =========================================================================
+router.post('/teacher/reminders/run', isTeacherOrAdmin, async (req, res) => {
+  try {
+    const pool = getPool();
+    const thresholdDays = Math.max(1, parseInt(req.body?.stuckDays || req.body?.thresholdDays || 7, 10) || 7);
+    const lop = req.body?.lop || 'all';
+    const force = Boolean(req.body?.force);
+
+    const summary = await runInactiveStudentReminderSweep(pool, {
+      thresholdDays,
+      lop,
+      force,
+      triggerSource: 'teacher'
+    });
+
+    return res.json({
+      success: true,
+      ...summary,
+      message: summary.sentCount > 0
+        ? `Đã gửi nhắc nhở tự động tới ${summary.sentCount} học sinh quá ${thresholdDays} ngày chưa nộp bài (${summary.emailSentCount} email SMTP).`
+        : (summary.totalMatched > 0
+            ? `Có ${summary.totalMatched} học sinh quá hạn nhưng đã được nhắc nhở trong 24 giờ gần đây.`
+            : `Không có học sinh nào quá ${thresholdDays} ngày chưa làm bài cần nhắc nhở.`)
+    });
+  } catch (err) {
+    console.error('Lỗi chạy luồng nhắc nhở tự động:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi gửi nhắc nhở tự động: ' + err.message });
+  }
+});
+
+router.post('/teacher/reminders/send/:studentId', isTeacherOrAdmin, async (req, res) => {
+  const studentId = parseInt(req.params.studentId, 10);
+  if (isNaN(studentId)) {
+    return res.status(400).json({ success: false, message: 'Mã học sinh không hợp lệ.' });
+  }
+  try {
+    const pool = getPool();
+    const summary = await runInactiveStudentReminderSweep(pool, {
+      thresholdDays: 1,
+      studentId,
+      force: true,
+      triggerSource: 'teacher-manual'
+    });
+
+    if (summary.sentCount === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Học sinh đã hoàn thành toàn bộ dự án hoặc mới hoạt động trong hôm nay.'
+      });
+    }
+
+    const item = summary.remindedStudents[0];
+    return res.json({
+      success: true,
+      ...summary,
+      message: `Đã gửi thông báo nhắc làm bài tới ${item.HoTen} (${item.MaDinhDanhHS || '#' + studentId})!`
+    });
+  } catch (err) {
+    console.error('Lỗi gửi nhắc nhở tới học sinh:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi gửi nhắc nhở: ' + err.message });
+  }
+});
+
+router.get('/teacher/reminders/history', isTeacherOrAdmin, async (req, res) => {
+  try {
+    const pool = getPool();
+    const resHist = await pool.request().query(`
+      SELECT TOP 40
+        h.MaHoTro, h.MaNguoiDung, h.TieuDe, h.NoiDung, h.MucDoUuTien, h.TrangThai,
+        FORMAT(h.NgayTao, 'dd/MM/yyyy HH:mm') AS NgayTaoFmt, h.NgayTao,
+        nd.HoTen, nd.Email, nd.Lop, nd.MaDinhDanhHS
+      FROM HoTroThongBao h
+      JOIN NguoiDung nd ON h.MaNguoiDung = nd.MaNguoiDung
+      WHERE h.LoaiThongTin = N'Nhắc nhở tự động'
+      ORDER BY h.MaHoTro DESC
+    `);
+    return res.json({ success: true, reminders: resHist.recordset });
+  } catch (err) {
+    console.error('Lỗi tải lịch sử nhắc nhở:', err);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi tải lịch sử nhắc nhở.' });
   }
 });
 
