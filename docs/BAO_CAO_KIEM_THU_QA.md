@@ -272,8 +272,9 @@ Ma trận kiểm thử ma trận phân quyền dựa trên `authMiddleware.js` h
 | `YC-11` | Chuẩn hóa mã định danh toàn hệ thống (`MaDinhDanhHS`) | Admin cố định `AD.00`, Giáo viên `GV.01`..`GV.0n`, Học sinh `HS.XXXXX` | **PASS** |
 | `YC-12` | Bấm nút `Chờ duyệt thẻ` kiểm tra ảnh thẻ, chặn duyệt khi thiếu ảnh, yêu cầu học sinh tải ảnh thẻ & xem thẻ trong Hồ sơ (`/profile/:id`) | Nếu chưa có ảnh bị chặn HTTP `400`; nút `Yêu cầu cung cấp file ảnh thẻ` cập nhật `Yêu cầu cung cấp ảnh thẻ` + hiện banner nhắc học sinh tải ảnh trên `/student`; sau khi HS tải ảnh (`POST /api/auth/profile/student-card`), GV xem thẻ trực tiếp trong modal hoặc `/profile/:id` và xác nhận `Đã xác thực (GVCN duyệt)` | **PASS** |
 | `YC-13` | Luồng mở khóa thử thách tăng dần mức độ (DF-02: `#1` &rarr; `#2` &rarr; `#4` &rarr; `#5` &rarr; `#3`) & Theo dõi tiến độ từng học sinh (`KTĐG.01`) | Dự án nâng cao bị khóa HTTP `403` cho tới khi đạt dự án tiên quyết; đạt `#1` tự động mở `#2` (`Cơ bản`), vẫn khóa `#4` (`Trung bình`); API `GET /api/teacher/students/:id/progress`, modal `#studentProgressModal` trên `/teacher` & bảng tiến độ trên `/profile/:id` hiển thị chính xác từng bài | **PASS** |
+| `YC-14` | Luồng tự động nhắc nhở học sinh quá 7 ngày chưa làm bài (`HoTroThongBao`, Scheduler 6h, Gmail SMTP tùy chọn) | Quét và gửi nhắc nhở vào `HoTroThongBao` kèm chống lặp trong 24h; GV xem lịch sử & gửi nhắc thủ công; HS thấy thẻ cảnh báo trên `/student` (`GET /api/support/my-reminders`), xác nhận `Đã xem` hoặc tự đóng `Đã hoàn thành` khi nộp bài mới | **PASS** |
 
-- **Kết quả thực thi (`node server/tests/test_word_requirements.js`):** **17/17 ca kiểm thử đạt chuẩn PASS (100%)**.
+- **Kết quả thực thi (`node server/tests/test_word_requirements.js`):** **18/18 ca kiểm thử đạt chuẩn PASS (100%)**.
 
 ---
 
@@ -302,7 +303,7 @@ Qua quá trình rà soát độc lập, cấu hình thực tế CSDL trên máy 
 1. **Phân hệ 3 & các mô đun phụ trách (`QLDA.01`, `KTĐG.01`, `KTĐG.02`, `TTCĐ.02`):** Đã được hoàn thiện 100% chức năng, đạt chuẩn nghiệp vụ và giao diện Neo-Brutalist.
 2. **Luồng dữ liệu tự động hóa DF-06:** Cơ chế phát hiện chuyển tab và khóa phiên thi trực tuyến vận hành chuẩn xác, ngăn chặn hiệu quả hành vi gian lận.
 3. **Phân quyền bảo mật RBAC:** Đảm bảo chặt chẽ, không có lỗ hổng rò rỉ dữ liệu hoặc leo quyền trái phép giữa 4 vai trò.
-4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` đạt **21/21 (100% PASS)** và kịch bản `server/tests/test_word_requirements.js` đạt **17/17 (100% PASS)**.
+4. **Độ ổn định mã nguồn:** Không còn lỗi cú pháp, tệp kịch bản `server/tests/qa_edge_cases.js` đạt **21/21 (100% PASS)** và kịch bản `server/tests/test_word_requirements.js` đạt **18/18 (100% PASS)**.
 
 ### 8.2. Khuyến nghị cho Giảng viên & Trưởng nhóm
 - ✅ **Chấp thuận nghiệm thu:** Đủ điều kiện để Giảng viên hướng dẫn TS. Đặng Hùng Vĩ nghiệm thu đồ án.

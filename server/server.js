@@ -6,7 +6,8 @@ const http = require('http');
 const https = require('https');
 const path = require('path');
 const session = require('express-session');
-const { connectDB } = require('./config/db');
+const { connectDB, getPool } = require('./config/db');
+const { runInactiveStudentReminderSweep } = require('./utils/inactiveReminder');
 
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
@@ -77,6 +78,20 @@ process.on('unhandledRejection', (reason, promise) => {
   try {
     await connectDB();
     console.log('✅ Kết nối SQL Server thành công!');
+
+    // Tự động quét & nhắc nhở học sinh quá 7 ngày chưa làm bài (sau 3 giây và định kỳ mỗi 6 giờ)
+    const runScheduledReminderSweep = async () => {
+      try {
+        const res = await runInactiveStudentReminderSweep(getPool(), { thresholdDays: 7, triggerSource: 'scheduler' });
+        if (res.sentCount > 0) {
+          console.log(`🔔 [Auto-Reminder] Đã gửi nhắc nhở tự động tới ${res.sentCount} học sinh quá hạn (> 7 ngày).`);
+        }
+      } catch (remErr) {
+        console.warn('⚠️ [Auto-Reminder] Lỗi quét nhắc nhở tự động:', remErr.message);
+      }
+    };
+    setTimeout(runScheduledReminderSweep, 3000).unref();
+    setInterval(runScheduledReminderSweep, 6 * 60 * 60 * 1000).unref();
 
     const httpServer = http.createServer(app);
     httpServer.listen(PORT, () => {

@@ -77,7 +77,9 @@ async function verifyEmailDeliverable(rawEmail) {
       return { valid: false, reason: `Tên miền email "${domain}" không tồn tại hộp thư. Vui lòng nhập Gmail khác có tồn tại.` };
     }
   } catch (err) {
-    if (err.message !== 'DNS_TIMEOUT') {
+    const definitiveMissing = err && (err.code === 'ENOTFOUND' || err.code === 'ENODATA' || err.code === 'NXDOMAIN');
+    const knownOfflineProviders = new Set(['gmail.com', 'googlemail.com', 'stemrobotic.edu.vn', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com']);
+    if (definitiveMissing || !knownOfflineProviders.has(domain)) {
       return { valid: false, reason: `Email "${email}" không tồn tại hoặc tên miền không hợp lệ. Vui lòng nhập Gmail khác có tồn tại.` };
     }
   }

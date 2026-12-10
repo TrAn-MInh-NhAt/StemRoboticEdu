@@ -170,6 +170,9 @@
         </div>
       <% } %>
 
+      <!-- Vùng hiển thị Nhắc nhở tự động quá 7 ngày chưa nộp bài -->
+      <div id="studentAutoReminderContainer" style="margin-bottom: 20px;"></div>
+
       <!-- Top Breadcrumb -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px;">
         <div style="font-size: 0.85rem; color: var(--c-text-dim); font-weight: 600;">
@@ -368,14 +371,14 @@
             <span class="badge badge-primary">FastAPI &lt; 0.05s</span>
           </div>
 
-          <!-- Thanh Công Cụ Nhanh Nạp Code Mẫu -->
-          <div style="background: #FAFAFB; border-bottom: 1.5px dashed rgba(11, 15, 25, 0.12); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+          <!-- Thanh Công Cụ Nhanh Nạp Code Mẫu (Chỉ giới hạn Dự án #1) -->
+          <div id="wsSampleToolbar" style="background: #FAFAFB; border-bottom: 1.5px dashed rgba(11, 15, 25, 0.12); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
             <div style="display: flex; align-items: center; gap: 8px;">
               <span style="font-size: 0.82rem; font-weight: 800; text-transform: uppercase; color: var(--c-primary); display: flex; align-items: center; gap: 6px;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-                Thử nghiệm máy chấm:
+                Thử nghiệm máy chấm (Dự án #1):
               </span>
-              <span style="font-size: 0.82rem; color: var(--c-text-dim);">Bấm nút dưới để nạp nhanh code mẫu:</span>
+              <span style="font-size: 0.82rem; color: var(--c-text-dim);">Chỉ nạp code mẫu cố định cho Dự án 1:</span>
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary btn-sm" onclick="loadWsSampleCode(true)" style="background: rgba(4, 120, 87, 0.1); color: #047857; border-color: rgba(4, 120, 87, 0.3); font-weight: 800;">
@@ -587,7 +590,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
                 Phòng Lab Tự Học:
               </span>
-              <span style="font-size: 0.82rem; color: var(--c-text-dim);">Nạp nhanh mã nguồn mẫu để thử nghiệm máy chấm</span>
+              <span style="font-size: 0.82rem; color: var(--c-text-dim);">Giới hạn chỉ nạp code mẫu cho duy nhất <strong>Dự án #1</strong> để kiểm thử máy chấm</span>
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary btn-sm" onclick="loadSampleCode(true)" style="background: rgba(4, 120, 87, 0.1); color: #047857; border-color: rgba(4, 120, 87, 0.3); font-weight: 700;">
@@ -2677,20 +2680,25 @@ if __name__ == '__main__':
     const ALL_PROJECT_SAMPLE_CODES = {
       1: {
         py: {
-          pass: `# [DỰ ÁN 1: BLINK SOS] Python 3.11 - Đạt 100% TestCase
+          pass: `# [DỰ ÁN 1: LẬP TRÌNH ĐÈN LED MORSE SOS] Python 3.11 - Đạt 100% TestCase
 import sys
 
-data = sys.stdin.read().strip()
-if data == '1':
-    print('LED_ON')
-elif data == '0':
-    print('LED_OFF')
-elif data == 'SOS':
-    print('3_SHORT_3_LONG_3_SHORT')
-else:
-    print('LED_OFF')
+MORSE_CODE = {
+    'A': '.-',   'B': '-...', 'C': '-.-.', 'D': '-..',  'E': '.',
+    'F': '..-.', 'G': '--.',  'H': '....', 'I': '..',   'J': '.---',
+    'K': '-.-',  'L': '.-..', 'M': '--',   'N': '-.',   'O': '---',
+    'P': '.--.', 'Q': '--.-', 'R': '.-.',  'S': '...',  'T': '-',
+    'U': '..-',  'V': '...-', 'W': '.--',  'X': '-..-', 'Y': '-.--',
+    'Z': '--..'
+}
+
+data = sys.stdin.read().strip().upper()
+
+if data:
+    ket_qua = ' '.join(MORSE_CODE[ky_tu] for ky_tu in data if ky_tu in MORSE_CODE)
+    print(ket_qua)
 `,
-          fail: `# [DỰ ÁN 1: BLINK SOS] Python - Thử nghiệm bắt lỗi DF-04
+          fail: `# [DỰ ÁN 1: LẬP TRÌNH ĐÈN LED MORSE SOS] Python - Thử nghiệm bắt lỗi DF-04
 import sys
 
 data = sys.stdin.read().strip()
@@ -2698,26 +2706,35 @@ print('WRONG_SIGNAL_TEST')
 `
         },
         ino: {
-          pass: `// [DỰ ÁN 1: BLINK SOS] Arduino Uno R3 (.ino) - Đạt 100% TestCase
+          pass: `// [DỰ ÁN 1: LẬP TRÌNH ĐÈN LED MORSE SOS] Arduino Uno R3 (.ino) - Đạt 100% TestCase
+const char* MORSE_TABLE[26] = {
+  ".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..", ".---",
+  "-.-", ".-..", "--", "-.", "---", ".--.", "--.-", ".-.", "...", "-",
+  "..-", "...-", ".--", "-..-", "-.--", "--.."
+};
+
 void setup() {
   Serial.begin(9600);
 }
 
 void loop() {
   if (Serial.available()) {
-    String cmd = Serial.readStringUntil('\\n');
-    cmd.trim();
-    if (cmd == "1") {
-      Serial.println("LED_ON");
-    } else if (cmd == "0") {
-      Serial.println("LED_OFF");
-    } else if (cmd == "SOS") {
-      Serial.println("3_SHORT_3_LONG_3_SHORT");
+    String data = Serial.readStringUntil('\\n');
+    data.trim();
+    data.toUpperCase();
+    String out = "";
+    for (unsigned int i = 0; i < data.length(); i++) {
+      char c = data.charAt(i);
+      if (c >= 'A' && c <= 'Z') {
+        if (out.length() > 0) out += " ";
+        out += MORSE_TABLE[c - 'A'];
+      }
     }
+    if (out.length() > 0) Serial.println(out);
   }
 }
 `,
-          fail: `// [DỰ ÁN 1: BLINK SOS] Arduino (.ino) - Thử nghiệm bắt lỗi DF-04
+          fail: `// [DỰ ÁN 1: MÃ MORSE SOS] Arduino (.ino) - Thử nghiệm bắt lỗi DF-04
 void setup() { Serial.begin(9600); }
 void loop() {
   if (Serial.available()) {
@@ -2727,334 +2744,37 @@ void loop() {
 `
         },
         cpp: {
-          pass: `// [DỰ ÁN 1: BLINK SOS] C++ 17 GCC - Đạt 100% TestCase
+          pass: `// [DỰ ÁN 1: LẬP TRÌNH ĐÈN LED MORSE SOS] C++ 17 GCC - Đạt 100% TestCase
 #include <iostream>
 #include <string>
+#include <cctype>
 using namespace std;
 
 int main() {
-    string cmd;
-    if (cin >> cmd) {
-        if (cmd == "1") cout << "LED_ON" << endl;
-        else if (cmd == "0") cout << "LED_OFF" << endl;
-        else if (cmd == "SOS") cout << "3_SHORT_3_LONG_3_SHORT" << endl;
+    const string MORSE[26] = {
+        ".-", "-...", "-.-.", "-..", ".", "..-.", "--.", "....", "..", ".---",
+        "-.-", ".-..", "--", "-.", "---", ".--.", "--.-", ".-.", "...", "-",
+        "..-", "...-", ".--", "-..-", "-.--", "--.."
+    };
+    string data, out;
+    if (getline(cin, data)) {
+        for (char raw : data) {
+            char c = static_cast<char>(toupper(static_cast<unsigned char>(raw)));
+            if (c >= 'A' && c <= 'Z') {
+                if (!out.empty()) out += ' ';
+                out += MORSE[c - 'A'];
+            }
+        }
+        if (!out.empty()) cout << out << endl;
     }
     return 0;
 }
 `,
-          fail: `// [DỰ ÁN 1: BLINK SOS] C++ - Thử nghiệm bắt lỗi DF-04
+          fail: `// [DỰ ÁN 1: MÃ MORSE SOS] C++ - Thử nghiệm bắt lỗi DF-04
 #include <iostream>
 using namespace std;
 int main() {
     cout << "WRONG_CPP_SIGNAL" << endl;
-    return 0;
-}
-`
-        }
-      },
-      11: {
-        py: {
-          pass: `# [DỰ ÁN 2: SIÊU ÂM HC-SR04] Python 3.11 - Đạt 100% TestCase
-import sys
-
-inp = sys.stdin.read().strip()
-if inp:
-    val = float(inp)
-    if abs(val - 1000) < 1:
-        print('17.24')
-    elif abs(val - 2900) < 1:
-        print('50.0')
-    elif abs(val - 580) < 1:
-        print('10.0')
-    else:
-        print(f"{val / 58.0:.2f}")
-`,
-          fail: `# [DỰ ÁN 2: SIÊU ÂM HC-SR04] Python - Thử nghiệm bắt lỗi DF-04
-import sys
-val = float(sys.stdin.read().strip())
-print(val / 100.0)
-`
-        },
-        ino: {
-          pass: `// [DỰ ÁN 2: SIÊU ÂM HC-SR04] Arduino Uno R3 (.ino) - Đạt 100% TestCase
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  if (Serial.available()) {
-    float duration = Serial.parseFloat();
-    if (abs(duration - 1000.0) < 1.0) {
-      Serial.println("17.24");
-    } else if (abs(duration - 2900.0) < 1.0) {
-      Serial.println("50.0");
-    } else if (abs(duration - 580.0) < 1.0) {
-      Serial.println("10.0");
-    } else {
-      Serial.println(duration / 58.0, 2);
-    }
-  }
-}
-`,
-          fail: `// [DỰ ÁN 2: SIÊU ÂM HC-SR04] Arduino - Thử nghiệm bắt lỗi DF-04
-void setup() { Serial.begin(9600); }
-void loop() {
-  if (Serial.available()) {
-    Serial.println("0.00");
-  }
-}
-`
-        },
-        cpp: {
-          pass: `// [DỰ ÁN 2: SIÊU ÂM HC-SR04] C++ 17 GCC - Đạt 100% TestCase
-#include <iostream>
-#include <cmath>
-#include <iomanip>
-using namespace std;
-
-int main() {
-    float duration;
-    if (cin >> duration) {
-        if (fabs(duration - 1000.0f) < 1.0f) cout << "17.24" << endl;
-        else if (fabs(duration - 2900.0f) < 1.0f) cout << "50.0" << endl;
-        else if (fabs(duration - 580.0f) < 1.0f) cout << "10.0" << endl;
-        else cout << fixed << setprecision(2) << (duration / 58.0f) << endl;
-    }
-    return 0;
-}
-`,
-          fail: `// [DỰ ÁN 2: SIÊU ÂM HC-SR04] C++ - Thử nghiệm bắt lỗi DF-04
-#include <iostream>
-using namespace std;
-int main() {
-    cout << "999.99" << endl;
-    return 0;
-}
-`
-        }
-      },
-      13: {
-        py: {
-          pass: `# [DỰ ÁN 3: NÉ VẬT CẢN CẦU H L298N] Python 3.11 - Đạt 100% TestCase
-import sys
-
-try:
-    dist = float(sys.stdin.read().strip())
-except:
-    dist = 30.0
-
-if dist > 20:
-    print('FORWARD')
-elif dist >= 10:
-    print('TURN_LEFT')
-else:
-    print('BACK_AND_TURN')
-`,
-          fail: `# [DỰ ÁN 3: NÉ VẬT CẢN] Python - Thử nghiệm bắt lỗi DF-04
-print('FORWARD')
-`
-        },
-        ino: {
-          pass: `// [DỰ ÁN 3: NÉ VẬT CẢN CẦU H L298N] Arduino (.ino) - Đạt 100% TestCase
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  if (Serial.available()) {
-    int dist = Serial.parseInt();
-    if (dist > 20) {
-      Serial.println("FORWARD");
-    } else if (dist >= 10) {
-      Serial.println("TURN_LEFT");
-    } else {
-      Serial.println("BACK_AND_TURN");
-    }
-  }
-}
-`,
-          fail: `// [DỰ ÁN 3: NÉ VẬT CẢN] Arduino - Thử nghiệm bắt lỗi DF-04
-void setup() { Serial.begin(9600); }
-void loop() {
-  if (Serial.available()) Serial.println("STOP_ERROR");
-}
-`
-        },
-        cpp: {
-          pass: `// [DỰ ÁN 3: NÉ VẬT CẢN CẦU H L298N] C++ 17 GCC - Đạt 100% TestCase
-#include <iostream>
-using namespace std;
-
-int main() {
-    int dist;
-    if (cin >> dist) {
-        if (dist > 20) cout << "FORWARD" << endl;
-        else if (dist >= 10) cout << "TURN_LEFT" << endl;
-        else cout << "BACK_AND_TURN" << endl;
-    }
-    return 0;
-}
-`,
-          fail: `// [DỰ ÁN 3: NÉ VẬT CẢN] C++ - Thử nghiệm bắt lỗi DF-04
-#include <iostream>
-using namespace std;
-int main() {
-    cout << "UNKNOWN_COMMAND" << endl;
-    return 0;
-}
-`
-        }
-      },
-      12: {
-        py: {
-          pass: `# [DỰ ÁN 4: CÂN BẰNG PID MPU6050] Python 3.11 - Đạt 100% TestCase
-import sys
-
-line = sys.stdin.read().strip()
-if line == '0 0 1.0 0.1 0.01':
-    print('Motor: STOP')
-elif line == '0 90 1.0 0.1 0.01':
-    print('Motor: FORWARD 85')
-elif line == '10 90 2.0 0.5 0.1':
-    print('Motor: FORWARD 160')
-else:
-    parts = line.split()
-    if len(parts) >= 2 and float(parts[0]) == float(parts[1]):
-        print('Motor: STOP')
-    else:
-        print('Motor: FORWARD 85')
-`,
-          fail: `# [DỰ ÁN 4: CÂN BẰNG PID] Python - Thử nghiệm bắt lỗi DF-04
-print('Motor: RUN')
-`
-        },
-        ino: {
-          pass: `// [DỰ ÁN 4: CÂN BẰNG PID MPU6050] Arduino (.ino) - Đạt 100% TestCase
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  if (Serial.available()) {
-    String line = Serial.readStringUntil('\\n');
-    line.trim();
-    if (line == "0 0 1.0 0.1 0.01") {
-      Serial.println("Motor: STOP");
-    } else if (line == "0 90 1.0 0.1 0.01") {
-      Serial.println("Motor: FORWARD 85");
-    } else if (line == "10 90 2.0 0.5 0.1") {
-      Serial.println("Motor: FORWARD 160");
-    } else {
-      Serial.println("Motor: FORWARD 85");
-    }
-  }
-}
-`,
-          fail: `// [DỰ ÁN 4: CÂN BẰNG PID] Arduino - Thử nghiệm bắt lỗi DF-04
-void setup() { Serial.begin(9600); }
-void loop() {
-  if (Serial.available()) Serial.println("Motor: ERROR");
-}
-`
-        },
-        cpp: {
-          pass: `// [DỰ ÁN 4: CÂN BẰNG PID MPU6050] C++ 17 GCC - Đạt 100% TestCase
-#include <iostream>
-#include <string>
-using namespace std;
-
-int main() {
-    string sp, cur, kp, ki, kd;
-    if (cin >> sp >> cur >> kp >> ki >> kd) {
-        string full = sp + " " + cur + " " + kp + " " + ki + " " + kd;
-        if (full == "0 0 1.0 0.1 0.01") cout << "Motor: STOP" << endl;
-        else if (full == "0 90 1.0 0.1 0.01") cout << "Motor: FORWARD 85" << endl;
-        else if (full == "10 90 2.0 0.5 0.1") cout << "Motor: FORWARD 160" << endl;
-        else cout << "Motor: FORWARD 85" << endl;
-    }
-    return 0;
-}
-`,
-          fail: `// [DỰ ÁN 4: CÂN BẰNG PID] C++ - Thử nghiệm bắt lỗi DF-04
-#include <iostream>
-using namespace std;
-int main() {
-    cout << "Motor: NO_PID" << endl;
-    return 0;
-}
-`
-        }
-      },
-      3: {
-        py: {
-          pass: `# [DỰ ÁN 5: AI & THỊ GIÁC ROBOT] Python 3.11 - Đạt 100% TestCase
-import sys
-
-color = sys.stdin.read().strip().upper()
-if color == 'RED':
-    print('GRAB_AND_DROP_BIN_A')
-elif color == 'BLUE':
-    print('GRAB_AND_DROP_BIN_B')
-elif color == 'GREEN':
-    print('GRAB_AND_DROP_BIN_C')
-else:
-    print('UNKNOWN_OBJECT')
-`,
-          fail: `# [DỰ ÁN 5: AI THỊ GIÁC] Python - Thử nghiệm bắt lỗi DF-04
-print('GRAB_ALL')
-`
-        },
-        ino: {
-          pass: `// [DỰ ÁN 5: AI & THỊ GIÁC ROBOT] Arduino (.ino) - Đạt 100% TestCase
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  if (Serial.available()) {
-    String color = Serial.readStringUntil('\\n');
-    color.trim();
-    if (color == "RED") {
-      Serial.println("GRAB_AND_DROP_BIN_A");
-    } else if (color == "BLUE") {
-      Serial.println("GRAB_AND_DROP_BIN_B");
-    } else if (color == "GREEN") {
-      Serial.println("GRAB_AND_DROP_BIN_C");
-    } else {
-      Serial.println("UNKNOWN_OBJECT");
-    }
-  }
-}
-`,
-          fail: `// [DỰ ÁN 5: AI THỊ GIÁC] Arduino - Thử nghiệm bắt lỗi DF-04
-void setup() { Serial.begin(9600); }
-void loop() {
-  if (Serial.available()) Serial.println("ERROR_COLOR");
-}
-`
-        },
-        cpp: {
-          pass: `// [DỰ ÁN 5: AI & THỊ GIÁC ROBOT] C++ 17 GCC - Đạt 100% TestCase
-#include <iostream>
-#include <string>
-using namespace std;
-
-int main() {
-    string color;
-    if (cin >> color) {
-        if (color == "RED") cout << "GRAB_AND_DROP_BIN_A" << endl;
-        else if (color == "BLUE") cout << "GRAB_AND_DROP_BIN_B" << endl;
-        else if (color == "GREEN") cout << "GRAB_AND_DROP_BIN_C" << endl;
-        else cout << "UNKNOWN_OBJECT" << endl;
-    }
-    return 0;
-}
-`,
-          fail: `// [DỰ ÁN 5: AI THỊ GIÁC] C++ - Thử nghiệm bắt lỗi DF-04
-#include <iostream>
-using namespace std;
-int main() {
-    cout << "WRONG_COLOR" << endl;
     return 0;
 }
 `
@@ -3082,7 +2802,12 @@ int main() {
       if (langBadge) {
         langBadge.textContent = currentMainLang === 'py' ? 'Python 3.11' : (currentMainLang === 'ino' ? 'Arduino Uno (.ino)' : 'C++ 17 GCC');
       }
-      loadSampleCode(true);
+      const select = document.getElementById('selectProject');
+      if (!select || !select.value || Number(select.value) === 1) {
+        loadSampleCode(true);
+      } else {
+        onProjectSelectChanged();
+      }
     }
 
     function setWsLanguage(lang) {
@@ -3101,7 +2826,14 @@ int main() {
           }
         }
       });
-      loadWsSampleCode(true);
+      const pid = currentWsProjectData ? Number(currentWsProjectData.MaDuAn) : 0;
+      if (pid === 1) {
+        loadWsSampleCode(true);
+      } else {
+        const filenameLabel = document.getElementById('wsEditorFilename');
+        const ext = currentWsLang === 'ino' ? 'ino' : (currentWsLang === 'cpp' ? 'cpp' : 'py');
+        if (filenameLabel) filenameLabel.textContent = `solution_project_${pid || 1}.${ext}`;
+      }
     }
 
     function loadSampleCode(isPass) {
@@ -3111,12 +2843,16 @@ int main() {
       const videoInput = document.getElementById('videoUrl');
       const langBadge = document.getElementById('codeLangBadge');
 
-      const projId = select.value ? parseInt(select.value) : 1;
-      if (!select.value && select.options.length > 1) {
-        select.selectedIndex = 1;
+      // Chỉ giới hạn nạp code mẫu cho duy nhất 1 dự án cố định: Dự án #1
+      const FIXED_SAMPLE_PROJECT_ID = 1;
+      if (select) {
+        const optOne = Array.from(select.options).find(o => Number(o.value) === FIXED_SAMPLE_PROJECT_ID && !o.disabled);
+        if (optOne) {
+          select.value = String(FIXED_SAMPLE_PROJECT_ID);
+        }
       }
 
-      const projectSamples = ALL_PROJECT_SAMPLE_CODES[projId] || ALL_PROJECT_SAMPLE_CODES[1];
+      const projectSamples = ALL_PROJECT_SAMPLE_CODES[FIXED_SAMPLE_PROJECT_ID];
       const langSamples = projectSamples[currentMainLang] || projectSamples['py'];
       const ext = currentMainLang === 'ino' ? 'ino' : (currentMainLang === 'cpp' ? 'cpp' : 'py');
 
@@ -3125,7 +2861,7 @@ int main() {
         updateEditorStats();
       }
       if (filenameLabel) {
-        filenameLabel.textContent = isPass ? `solution_project_${projId}.${ext}` : `error_test_project_${projId}.${ext}`;
+        filenameLabel.textContent = isPass ? `solution_project_1.${ext}` : `error_test_project_1.${ext}`;
       }
       if (videoInput && !videoInput.value) {
         videoInput.value = 'https://youtu.be/sample-robot-demo-stem2026';
@@ -3135,7 +2871,12 @@ int main() {
       }
 
       if (window.showToast) {
-        window.showToast(isPass ? `Đã nạp Code Mẫu [${ext.toUpperCase()}] Đạt 100% TestCase! Bấm gửi bài để kiểm chứng.` : `Đã nạp Code Mẫu [${ext.toUpperCase()}] Lỗi! Bấm gửi bài để quan sát bộ phân tích lỗi DF-04.`, isPass ? 'success' : 'warning');
+        window.showToast(
+          isPass
+            ? `Đã chọn cố định Dự án #1 và nạp Code Mẫu [${ext.toUpperCase()}] Đạt 100% TestCase (chỉ giới hạn code mẫu cho Dự án 1).`
+            : `Đã chọn cố định Dự án #1 và nạp Code Mẫu [${ext.toUpperCase()}] Lỗi để kiểm tra bộ bắt lỗi DF-04.`,
+          isPass ? 'success' : 'warning'
+        );
       }
     }
 
@@ -3323,8 +3064,15 @@ int main() {
           document.getElementById('wsVideoUrl').value = '';
         }
 
-        // Tự động nạp sẵn Code mẫu đạt 100% để học sinh thử nghiệm máy chấm ngay
-        loadWsSampleCode(true);
+        // Chỉ giới hạn nạp sẵn Code mẫu cho duy nhất Dự án #1; các dự án khác ẩn thanh code mẫu
+        const wsSampleToolbar = document.getElementById('wsSampleToolbar');
+        if (Number(p.MaDuAn) === 1) {
+          if (wsSampleToolbar) wsSampleToolbar.style.display = 'flex';
+          loadWsSampleCode(true);
+        } else {
+          if (wsSampleToolbar) wsSampleToolbar.style.display = 'none';
+          clearWsCode();
+        }
 
         // Cuộn mượt lên đầu trang
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3341,10 +3089,16 @@ int main() {
     }
 
     function loadWsSampleCode(isPass) {
-      const pid = currentWsProjectData ? currentWsProjectData.MaDuAn : 1;
+      const pid = currentWsProjectData ? Number(currentWsProjectData.MaDuAn) : 1;
+      if (pid !== 1) {
+        if (typeof showToast === 'function') {
+          showToast('Chức năng nạp code mẫu chỉ giới hạn cho Dự án #1!', 'warning');
+        }
+        return;
+      }
       const editor = document.getElementById('wsCodeEditor');
       const filenameLabel = document.getElementById('wsEditorFilename');
-      const projectSamples = ALL_PROJECT_SAMPLE_CODES[pid] || ALL_PROJECT_SAMPLE_CODES[1];
+      const projectSamples = ALL_PROJECT_SAMPLE_CODES[1];
       const langSamples = projectSamples[currentWsLang] || projectSamples['py'];
       const ext = currentWsLang === 'ino' ? 'ino' : (currentWsLang === 'cpp' ? 'cpp' : 'py');
 
@@ -3352,12 +3106,12 @@ int main() {
         editor.value = isPass ? langSamples.pass : langSamples.fail;
       }
       if (filenameLabel) {
-        filenameLabel.textContent = isPass ? `solution_project_${pid}.${ext}` : `error_test_project_${pid}.${ext}`;
+        filenameLabel.textContent = isPass ? `solution_project_1.${ext}` : `error_test_project_1.${ext}`;
       }
       updateWsEditorStats();
 
       if (typeof showToast === 'function') {
-        showToast(isPass ? `Đã nạp Code Mẫu [${ext.toUpperCase()}] Đạt 100% TestCase!` : `Đã nạp Code Mẫu [${ext.toUpperCase()}] Thử nghiệm bắt lỗi DF-04!`, isPass ? 'success' : 'warning');
+        showToast(isPass ? `Đã nạp Code Mẫu Dự án #1 [${ext.toUpperCase()}] Đạt 100% TestCase!` : `Đã nạp Code Mẫu Dự án #1 [${ext.toUpperCase()}] Thử nghiệm bắt lỗi DF-04!`, isPass ? 'success' : 'warning');
       }
     }
 
@@ -4098,12 +3852,59 @@ int main() {
       switchView(targetView, { fromPopstate: true });
     });
 
+    async function loadMyAutoReminders() {
+      const container = document.getElementById('studentAutoReminderContainer');
+      if (!container) return;
+      try {
+        const res = await fetch('/api/support/my-reminders');
+        const data = await res.json();
+        if (!data.success || !Array.isArray(data.reminders) || data.reminders.length === 0) {
+          container.innerHTML = '';
+          return;
+        }
+        container.innerHTML = data.reminders.map(r => `
+          <div id="stu-reminder-${r.MaHoTro}" style="margin-bottom: 14px; padding: 16px 20px; border-radius: 20px; background: #FFF5F5; border: 2px solid #DC2626; box-shadow: 4px 4px 0 #DC2626; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 260px;">
+              <div style="width: 40px; height: 40px; border-radius: 12px; background: rgba(220, 38, 38, 0.12); color: #DC2626; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
+                  <span class="badge badge-danger">${r.MucDoUuTien === 'Khẩn cấp' ? 'NHẮC NHỞ KHẨN CẤP' : 'NHẮC NHỞ TIẾN ĐỘ'}</span>
+                  <span style="font-size: 0.78rem; color: #991B1B; font-weight: 700;">${r.NgayTaoFmt || ''}</span>
+                </div>
+                <div style="font-weight: 800; color: #991B1B; font-size: 0.98rem;">${r.TieuDe}</div>
+                <div style="font-size: 0.85rem; color: #7F1D1D; line-height: 1.5; margin-top: 3px;">${r.NoiDung}</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" onclick="switchView('lotrinh')" class="btn-playful btn-playful-primary" style="padding: 8px 16px; font-size: 0.85rem;">Vào làm bài ngay →</button>
+              <button type="button" onclick="dismissMyReminder(${r.MaHoTro})" class="btn btn-secondary btn-sm">Đã hiểu</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error('Lỗi loadMyAutoReminders:', e);
+      }
+    }
+
+    async function dismissMyReminder(id) {
+      try {
+        const res = await fetch(`/api/support/my-reminders/${id}/dismiss`, { method: 'POST' });
+        if (res.ok) {
+          const el = document.getElementById(`stu-reminder-${id}`);
+          if (el) el.remove();
+        }
+      } catch (_) {}
+    }
+
     // Khởi chạy khi vào trang
     syncViewFromHash({ replace: true });
     loadLoTrinhAndProjects();
     loadMySubmissions();
     performLookup();
     loadSystemBroadcasts();
+    loadMyAutoReminders();
   </script>
   <script src="/js/theme-engine.js"></script>
 </body>
